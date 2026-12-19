@@ -1,0 +1,6 @@
+{
+  "name": "I, ROBOT (1984) — Dual-Era 3D Port",
+  "description": "A modular, dual-era 3D arcade game inspired by Atari's I, Robot (1984), featuring instant live switching between PBR sci-fi visuals and authentic flat-shaded 1984 arcade graphics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

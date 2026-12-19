@@ -1,0 +1,2670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>I, ROBOT (1984) — Dual-Era AAA Web Port</title>
+<style>
+  :root {
+    --cyan: #00f0ff;
+    --magenta: #ff2a9d;
+    --yellow: #ffe600;
+    --green: #00ff77;
+    --red: #ff2238;
+    --amber: #ffaa00;
+    --glass: rgba(7, 14, 28, 0.72);
+    --glass-border: rgba(0, 240, 255, 0.35);
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #000; color: #fff;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  body.era-classic {
+    font-family: "Courier New", Courier, monospace;
+  }
+  #game-container { position: fixed; inset: 0; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* 1984 Classic CRT Scanline + Phosphor Overlay */
+  #crt-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8;
+    background:
+      linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.34) 50%),
+      radial-gradient(circle at center, transparent 60%, rgba(0, 0, 0, 0.6) 100%);
+    background-size: 100% 4px, 100% 100%;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  body.era-classic.crt-on #crt-overlay { opacity: 0.85; }
+
+  /* Dramatic Cyan Scanline Wipe Flash (works in both modes) */
+  #era-wipe {
+    position: fixed; inset: 0; pointer-events: none; z-index: 90;
+    opacity: 0;
+    background: linear-gradient(180deg, transparent 0%, rgba(0,240,255,0.75) 45%, #ffffff 50%, rgba(0,240,255,0.75) 55%, transparent 100%);
+    transform: translateY(-110%);
+  }
+  #era-wipe.active { animation: eraWipeAnim 0.44s cubic-bezier(0.2, 0.9, 0.2, 1) forwards; }
+  @keyframes eraWipeAnim {
+    0% { opacity: 0.95; transform: translateY(-100%); }
+    45% { opacity: 1; transform: translateY(0%); }
+    100% { opacity: 0; transform: translateY(110%); }
+  }
+
+  /* ==================== HUD ==================== */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 25;
+    display: none; justify-content: space-between; align-items: flex-start;
+    padding: 12px 16px; pointer-events: none; gap: 10px; flex-wrap: wrap;
+  }
+  #hud.visible { display: flex; }
+  .hud-cluster { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: auto; }
+
+  .hud-card {
+    background: var(--glass); border: 1px solid var(--glass-border);
+    border-radius: 10px; padding: 6px 12px; min-width: 74px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(0, 240, 255, 0.08);
+  }
+  body.era-classic .hud-card {
+    background: #000; border: 2px solid #00f0ff; border-radius: 0;
+    backdrop-filter: none; box-shadow: none;
+  }
+  .hud-k { font-size: 9px; font-weight: 700; letter-spacing: 1.4px; color: #7eb6d4; text-transform: uppercase; }
+  .hud-v { font-size: 18px; font-weight: 900; letter-spacing: 1px; color: #fff; line-height: 1.15; }
+  .hud-v.gold { color: var(--yellow); }
+  .hud-v.cyan { color: var(--cyan); }
+  .hud-v.red { color: var(--red); }
+  .hud-v.green { color: var(--green); }
+
+  /* Prominent Center Era Toggle Pill */
+  #era-pill-btn {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 18px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: 12px; font-weight: 900; letter-spacing: 1.4px;
+    color: #fff; border: 2px solid var(--cyan);
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(255, 42, 157, 0.35));
+    box-shadow: 0 0 24px rgba(0, 240, 255, 0.4), inset 0 0 12px rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #era-pill-btn:hover { transform: scale(1.04); box-shadow: 0 0 32px rgba(0, 240, 255, 0.75); }
+  body.era-classic #era-pill-btn {
+    border-radius: 0; background: #000; border: 2px solid var(--yellow);
+    color: var(--yellow); box-shadow: none; backdrop-filter: none;
+  }
+  .era-dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  body.era-classic .era-dot { background: var(--yellow); box-shadow: none; border-radius: 0; }
+
+  .hud-btn {
+    background: var(--glass); border: 1px solid rgba(255,255,255,0.22);
+    color: #e6f6ff; border-radius: 8px; padding: 8px 11px;
+    font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.9px;
+    cursor: pointer; backdrop-filter: blur(8px); transition: all 0.15s;
+  }
+  .hud-btn:hover { border-color: var(--cyan); color: #fff; box-shadow: 0 0 14px rgba(0,240,255,0.35); }
+  body.era-classic .hud-btn {
+    background: #000; border: 2px solid #fff; border-radius: 0; backdrop-filter: none;
+  }
+
+  /* Eye Status Banner */
+  #eye-status {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    z-index: 24; display: none; padding: 6px 18px; border-radius: 999px;
+    font-size: 12px; font-weight: 900; letter-spacing: 2px; pointer-events: none;
+    backdrop-filter: blur(10px); transition: all 0.18s ease;
+  }
+  #eye-status.visible { display: block; }
+  #eye-status.closed { background: rgba(0, 40, 28, 0.75); border: 1.5px solid var(--green); color: var(--green); }
+  #eye-status.opening { background: rgba(60, 38, 0, 0.85); border: 1.5px solid var(--amber); color: var(--amber); box-shadow: 0 0 18px rgba(255, 170, 0, 0.45); }
+  #eye-status.red {
+    background: rgba(190, 10, 28, 0.92); border: 2px solid #ff6677; color: #fff;
+    box-shadow: 0 0 28px rgba(255, 34, 56, 0.85); animation: eyePulse 0.35s infinite alternate;
+  }
+  body.era-classic #eye-status { border-radius: 0; backdrop-filter: none; }
+  @keyframes eyePulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.06); } }
+
+  /* Center Diegetic Callout */
+  #callout {
+    position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
+    z-index: 28; pointer-events: none; text-align: center;
+    opacity: 0; transition: opacity 0.22s ease;
+  }
+  #callout.show { opacity: 1; }
+  #callout-main {
+    display: inline-block; padding: 10px 24px; border-radius: 12px;
+    background: rgba(6, 12, 26, 0.9); border: 2px solid var(--cyan);
+    color: #fff; font-size: clamp(15px, 2.3vw, 24px); font-weight: 900;
+    letter-spacing: 2.5px; text-transform: uppercase;
+    box-shadow: 0 0 32px rgba(0, 240, 255, 0.4);
+  }
+  #callout-sub {
+    margin-top: 6px; font-size: 12px; font-weight: 800; letter-spacing: 1.5px;
+    color: var(--yellow); text-shadow: 0 2px 8px #000;
+  }
+  body.era-classic #callout-main { border-radius: 0; background: #000; border-color: var(--yellow); color: var(--yellow); box-shadow: none; }
+
+  /* ==================== TITLE SCREEN ==================== */
+  #title-screen {
+    position: fixed; inset: 0; z-index: 35;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 22px 16px 22px; pointer-events: none;
+    background: radial-gradient(circle at 50% 42%, transparent 25%, rgba(2, 5, 14, 0.72) 100%);
+  }
+  #title-screen.hidden { display: none; }
+  .title-top { text-align: center; pointer-events: auto; }
+  .title-kicker {
+    display: inline-block; padding: 5px 14px; border-radius: 999px;
+    background: rgba(0, 240, 255, 0.14); border: 1px solid rgba(0, 240, 255, 0.5);
+    color: var(--cyan); font-size: 11px; font-weight: 800; letter-spacing: 2.2px;
+    backdrop-filter: blur(8px); margin-bottom: 8px;
+  }
+  .title-tagline {
+    font-size: clamp(11px, 1.4vw, 14px); color: #cde6ff; letter-spacing: 2.5px;
+    font-weight: 700; text-shadow: 0 2px 12px #000;
+  }
+  .title-actions {
+    display: flex; flex-wrap: wrap; gap: 14px; justify-content: center;
+    max-width: 820px; width: 100%; pointer-events: auto; margin-bottom: 10px;
+  }
+  .cta-btn {
+    flex: 1 1 220px; max-width: 270px; padding: 15px 18px; border-radius: 14px;
+    cursor: pointer; font-family: inherit; text-align: left; color: #fff;
+    backdrop-filter: blur(14px); transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .cta-btn:hover { transform: translateY(-4px); }
+  .cta-btn.aaa {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(20, 40, 90, 0.85));
+    border: 2px solid var(--cyan); box-shadow: 0 8px 30px rgba(0, 240, 255, 0.35);
+  }
+  .cta-btn.classic {
+    background: linear-gradient(135deg, rgba(255, 230, 0, 0.2), rgba(30, 20, 5, 0.88));
+    border: 2px solid var(--yellow); box-shadow: 0 8px 28px rgba(255, 230, 0, 0.25);
+  }
+  .cta-btn.doodle {
+    background: linear-gradient(135deg, rgba(255, 42, 157, 0.22), rgba(25, 10, 35, 0.88));
+    border: 2px solid var(--magenta); box-shadow: 0 8px 28px rgba(255, 42, 157, 0.28);
+  }
+  .cta-tag { font-size: 10px; font-weight: 800; letter-spacing: 1.8px; opacity: 0.85; margin-bottom: 4px; }
+  .cta-title { font-size: 16px; font-weight: 900; letter-spacing: 1px; margin-bottom: 4px; }
+  .cta-sub { font-size: 11px; color: #b8d2ea; line-height: 1.35; }
+  .title-footer {
+    pointer-events: auto; font-size: 11px; color: #9dbbd4; letter-spacing: 1px;
+    background: rgba(4, 10, 22, 0.78); padding: 8px 18px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(8px);
+    text-align: center;
+  }
+  .title-footer b { color: var(--cyan); }
+
+  /* ==================== DOODLE CITY BAR ==================== */
+  #doodle-bar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 26; display: none; flex-wrap: wrap; gap: 8px; justify-content: center;
+    background: rgba(6, 12, 26, 0.88); border: 1.5px solid var(--magenta);
+    border-radius: 14px; padding: 10px 14px; max-width: 96vw; backdrop-filter: blur(12px);
+    box-shadow: 0 0 28px rgba(255, 42, 157, 0.35);
+  }
+  #doodle-bar.visible { display: flex; }
+  .dc-btn {
+    background: rgba(255, 42, 157, 0.16); border: 1px solid var(--magenta);
+    color: #ffe6f5; border-radius: 8px; padding: 7px 11px;
+    font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  .dc-btn.active { background: var(--magenta); color: #fff; }
+
+  /* ==================== TELEMETRY DRAWER ==================== */
+  #telemetry-drawer {
+    position: fixed; top: 68px; right: 16px; z-index: 45;
+    width: 310px; max-width: calc(100vw - 32px);
+    background: rgba(5, 11, 24, 0.94); border: 1.5px solid var(--cyan);
+    border-radius: 14px; padding: 14px; display: none;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75), 0 0 24px rgba(0, 240, 255, 0.25);
+    backdrop-filter: blur(14px); font-size: 11px;
+  }
+  #telemetry-drawer.open { display: block; }
+  .tele-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: 900; color: var(--cyan); letter-spacing: 1.4px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.25); padding-bottom: 8px; margin-bottom: 10px;
+  }
+  .tele-pill {
+    padding: 5px 8px; border-radius: 7px; font-size: 10px; font-weight: 800;
+    margin-bottom: 8px; background: rgba(0, 255, 119, 0.14);
+    border: 1px solid var(--green); color: var(--green);
+  }
+  .tele-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .tele-cell { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 6px 8px; }
+  .tele-k { font-size: 9px; color: #7fa4c2; text-transform: uppercase; letter-spacing: 1px; }
+  .tele-v { font-size: 13px; font-weight: 900; color: #fff; margin-top: 2px; }
+  .tele-sec { font-size: 10px; color: #8cb6d6; font-weight: 800; letter-spacing: 1.2px; margin: 8px 0 6px; }
+  .tele-jumps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tele-jbtn {
+    background: rgba(0, 240, 255, 0.12); border: 1px solid rgba(0, 240, 255, 0.35);
+    color: #e6faff; border-radius: 7px; padding: 7px 4px; font-family: inherit;
+    font-size: 10px; font-weight: 800; cursor: pointer;
+  }
+  .tele-jbtn:hover { background: rgba(0, 240, 255, 0.3); }
+
+  /* ==================== MODALS ==================== */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    justify-content: center; align-items: center; padding: 16px;
+    background: rgba(2, 6, 16, 0.84); backdrop-filter: blur(8px);
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 440px; background: rgba(8, 16, 34, 0.96);
+    border: 2px solid var(--cyan); border-radius: 16px; padding: 22px; text-align: center;
+    box-shadow: 0 0 40px rgba(0, 240, 255, 0.32);
+  }
+  .modal-title { font-size: 22px; font-weight: 900; color: var(--yellow); letter-spacing: 2px; margin-bottom: 8px; }
+  .modal-sub { font-size: 13px; color: #b8d2ea; margin-bottom: 16px; line-height: 1.5; }
+  .warp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .warp-btn {
+    padding: 12px 6px; border-radius: 10px; border: 1px solid var(--magenta);
+    background: rgba(255, 42, 157, 0.18); color: #fff; font-family: inherit;
+    font-weight: 900; font-size: 12px; cursor: pointer;
+  }
+  .warp-btn:hover { background: rgba(255, 42, 157, 0.45); }
+  .initials-in {
+    width: 140px; text-align: center; font-size: 26px; font-weight: 900; letter-spacing: 8px;
+    text-transform: uppercase; padding: 8px; background: #02060f; color: var(--yellow);
+    border: 2px solid var(--cyan); border-radius: 10px; font-family: inherit; margin-bottom: 12px;
+  }
+
+  /* ==================== MOBILE TOUCH CONTROLS ==================== */
+  #touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 32; display: none; }
+  #touch-ui.visible { display: block; }
+  #joy-zone {
+    position: absolute; bottom: 24px; left: 22px; width: 126px; height: 126px;
+    border-radius: 50%; background: rgba(0, 240, 255, 0.12);
+    border: 2px solid rgba(0, 240, 255, 0.45); pointer-events: auto;
+  }
+  #joy-knob {
+    position: absolute; top: 50%; left: 50%; width: 52px; height: 52px;
+    margin: -26px 0 0 -26px; border-radius: 50%;
+    background: radial-gradient(circle, #00f0ff, #005599);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.7);
+  }
+  .touch-btns { position: absolute; bottom: 28px; right: 22px; display: flex; gap: 14px; pointer-events: auto; }
+  .tbtn {
+    width: 68px; height: 68px; border-radius: 50%; font-family: inherit;
+    font-weight: 900; font-size: 12px; letter-spacing: 1px; color: #fff; cursor: pointer;
+  }
+  .tbtn.fire { background: rgba(255, 42, 157, 0.4); border: 2px solid var(--magenta); }
+  .tbtn.jump { background: rgba(255, 230, 0, 0.35); border: 2px solid var(--yellow); }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="era-aaa crt-on">
+
+<div id="game-container"></div>
+<div id="crt-overlay"></div>
+<div id="era-wipe"></div>
+
+<!-- Top HUD -->
+<div id="hud">
+  <div class="hud-cluster">
+    <div class="hud-card"><div class="hud-k">Score</div><div class="hud-v gold" id="hud-score">000000</div></div>
+    <div class="hud-card"><div class="hud-k">High</div><div class="hud-v cyan" id="hud-best">025000</div></div>
+    <div class="hud-card"><div class="hud-k">Sector</div><div class="hud-v" id="hud-level">LVL 1</div></div>
+    <div class="hud-card"><div class="hud-k">Reds</div><div class="hud-v red" id="hud-reds">00</div></div>
+    <div class="hud-card"><div class="hud-k">Mult</div><div class="hud-v green" id="hud-mult">2x</div></div>
+    <div class="hud-card"><div class="hud-k">Lives</div><div class="hud-v" id="hud-lives">3</div></div>
+  </div>
+
+  <button id="era-pill-btn" title="Hot-Swap Render World [M]">
+    <span class="era-dot"></span>
+    <span id="era-pill-label">[M] ULTRAREALISTIC AAA</span>
+  </button>
+
+  <div class="hud-cluster">
+    <button class="hud-btn" id="btn-cam" title="Cycle Camera Zoom [C]">CAM 2x [C]</button>
+    <button class="hud-btn" id="btn-mute" title="Toggle Audio [X]">SFX ON</button>
+    <button class="hud-btn" id="btn-tele" title="Tech Lead Telemetry [T]">TELEMETRY [T]</button>
+    <button class="hud-btn" id="btn-menu" title="Title Screen [Esc]">MENU</button>
+  </div>
+</div>
+
+<!-- Eye Status Indicator -->
+<div id="eye-status" class="closed">EYE CLOSED — SAFE</div>
+
+<!-- Center Callout -->
+<div id="callout">
+  <div id="callout-main">THE LAW: NO JUMPING</div>
+  <div id="callout-sub">STOMP EVERY RED TILE BLUE</div>
+</div>
+
+<!-- Title / Attract Screen -->
+<div id="title-screen">
+  <div class="title-top">
+    <div class="title-kicker">ATARI 1984 • THREE.JS r170 DUAL-ERA PORTFOLIO PORT</div>
+    <div class="title-tagline">UNHAPPY INTERFACE ROBOT #1984 VS. BIG BROTHER • PRESS [M] ANYTIME TO SWAP ERAS</div>
+  </div>
+
+  <div class="title-actions">
+    <button class="cta-btn aaa" id="cta-aaa">
+      <div class="cta-tag">FLAGSHIP PBR + BLOOM + IBL</div>
+      <div class="cta-title">PLAY ULTRAREALISTIC AAA</div>
+      <div class="cta-sub">Sculpted chrome &amp; titanium mech, Dyson Eye, GLSL nebula, ringed gas giant &amp; bloom.</div>
+    </button>
+    <button class="cta-btn classic" id="cta-classic">
+      <div class="cta-tag">AUTHENTIC 1984 FLAT-POLY</div>
+      <div class="cta-title">PLAY 1984 CLASSIC</div>
+      <div class="cta-sub">Stark flat-shaded Atari arcade polygons, pitch-black void, CRT scanlines &amp; Quad-POKEY.</div>
+    </button>
+    <button class="cta-btn doodle" id="cta-doodle">
+      <div class="cta-tag">THE 3-MINUTE UNGAME</div>
+      <div class="cta-title">DOODLE CITY</div>
+      <div class="cta-sub">Zero-G kinetic chrome sculpture studio (AAA) or 1984 polygonal paint-trail toy.</div>
+    </button>
+  </div>
+
+  <div class="title-footer">
+    <b>WASD/ARROWS</b> Move • <b>SPACE</b> Jump • <b>F / CLICK</b> Fire • <b>M</b> Live AAA ↔ 1984 Swap • <b>C</b> Camera Zoom • <b>T</b> Tech Lead Telemetry
+  </div>
+</div>
+
+<!-- Doodle City Controls -->
+<div id="doodle-bar">
+  <button class="dc-btn" id="dc-next">SPACE: NEXT ARTIFACT</button>
+  <button class="dc-btn active" id="dc-paint">P: TRAIL ON</button>
+  <button class="dc-btn active" id="dc-spin">R: SPIN ON</button>
+  <button class="dc-btn" id="dc-clear">CLEAR</button>
+  <span class="dc-btn" id="dc-name" style="cursor:default; border-color:var(--cyan); color:var(--cyan);">ARTIFACT: ROBOT #1984</span>
+  <span class="dc-btn" id="dc-timer" style="cursor:default; border-color:var(--yellow); color:var(--yellow);">3:00</span>
+</div>
+
+<!-- Atari Tech Lead Telemetry Drawer -->
+<div id="telemetry-drawer">
+  <div class="tele-hdr">
+    <span>ATARI TECH LEAD TELEMETRY</span>
+    <span style="cursor:pointer" id="tele-close">✕</span>
+  </div>
+  <div class="tele-pill" id="tele-backend">Three.js r170 PBR + UnrealBloom + PMREM IBL</div>
+  <div class="tele-pill" id="tele-webgpu" style="background:rgba(0,240,255,0.12); border-color:var(--cyan); color:var(--cyan);">Probing WebGPU...</div>
+  <div class="tele-grid">
+    <div class="tele-cell"><div class="tele-k">FPS</div><div class="tele-v" id="tele-fps">60</div></div>
+    <div class="tele-cell"><div class="tele-k">Frame Time</div><div class="tele-v" id="tele-ms">16.6 ms</div></div>
+    <div class="tele-cell"><div class="tele-k">Draw Calls</div><div class="tele-v" id="tele-calls">0</div></div>
+    <div class="tele-cell"><div class="tele-k">Triangles</div><div class="tele-v" id="tele-tris">0</div></div>
+  </div>
+  <div class="tele-sec">1-CLICK INSTANT WARP &amp; QA TOOLS</div>
+  <div class="tele-jumps">
+    <button class="tele-jbtn" data-jump="lvl1">LVL 1</button>
+    <button class="tele-jbtn" data-jump="lvl2">LVL 2</button>
+    <button class="tele-jbtn" data-jump="lvl3">LVL 3</button>
+    <button class="tele-jbtn" data-jump="lvl4">LVL 4</button>
+    <button class="tele-jbtn" data-jump="lvl5">LVL 5</button>
+    <button class="tele-jbtn" data-jump="lvl6">LVL 6</button>
+    <button class="tele-jbtn" data-jump="space">SPACE</button>
+    <button class="tele-jbtn" data-jump="boss">SPACE BOSS</button>
+    <button class="tele-jbtn" data-jump="doodle">DOODLE</button>
+    <button class="tele-jbtn" data-jump="crt">TOGGLE CRT</button>
+    <button class="tele-jbtn" data-jump="zap" style="border-color:var(--red); color:#ff8899;">TEST EYE ZAP</button>
+    <button class="tele-jbtn" data-jump="touch">TOUCH UI</button>
+  </div>
+</div>
+
+<!-- Energy Transporter Warp Modal -->
+<div class="modal-bg" id="warp-modal">
+  <div class="modal-card">
+    <div class="modal-title">ENERGY TRANSPORTER</div>
+    <div class="modal-sub">Select destination sector. Warping awards a +2,000 Transporter Bonus!</div>
+    <div class="warp-grid" id="warp-grid"></div>
+    <button class="hud-btn" id="warp-cancel">CANCEL WARP</button>
+  </div>
+</div>
+
+<!-- Game Over Modal -->
+<div class="modal-bg" id="go-modal">
+  <div class="modal-card">
+    <div class="modal-title">GAME OVER</div>
+    <div class="modal-sub" id="go-score">FINAL SCORE: 000000</div>
+    <div style="font-size:11px; color:var(--cyan); margin-bottom:6px;">ENTER ARCADE INITIALS</div>
+    <input type="text" maxlength="3" value="ATR" class="initials-in" id="go-initials" />
+    <div id="go-board" style="font-size:12px; color:#cde; margin-bottom:14px; line-height:1.6;"></div>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="hud-btn" id="go-retry" style="border-color:var(--cyan);">PLAY AGAIN</button>
+      <button class="hud-btn" id="go-menu">TITLE SCREEN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mobile Touch Controls -->
+<div id="touch-ui">
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div class="touch-btns">
+    <button class="tbtn fire" id="t-fire">FIRE</button>
+    <button class="tbtn jump" id="t-jump">JUMP</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ============================================================================
+   1. DUAL-ERA PROCEDURAL WEBAUDIO ENGINE (AAA CINEMATIC vs 1984 QUAD-POKEY)
+   ============================================================================ */
+class DualAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.combo = 0;
+    this.padGain = null;
+  }
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+      this.startAmbientPad();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  }
+  startAmbientPad() {
+    if (!this.ctx || this.padGain) return;
+    // Deep orbital drone pad (audible in AAA mode, silent in 1984 Classic)
+    const master = this.ctx.createGain();
+    master.gain.value = 0.0;
+    master.connect(this.ctx.destination);
+    this.padGain = master;
+    [55, 82.41, 110.2].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      o.type = i === 0 ? 'sine' : 'triangle';
+      o.frequency.value = f;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'lowpass'; filt.frequency.value = 240;
+      const g = this.ctx.createGain();
+      g.gain.value = i === 0 ? 0.05 : 0.025;
+      o.connect(filt); filt.connect(g); g.connect(master);
+      o.start();
+    });
+    this.syncPad();
+  }
+  syncPad() {
+    if (!this.padGain || !this.ctx) return;
+    const target = (!this.muted && STATE.era === 'aaa') ? 0.75 : 0.0;
+    this.padGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+  }
+  tone(freq, dur, type = 'square', vol = 0.12, slideTo = null) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(now); o.stop(now + dur);
+  }
+  noise(dur, vol = 0.16, freq = 900) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(freq, now);
+    f.frequency.exponentialRampToValueAtTime(90, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    src.start(now);
+  }
+  tileFlip() {
+    this.combo = (this.combo + 1) % 12;
+    const scale = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0, 880.0, 1046.5, 1174.7];
+    const f = scale[this.combo];
+    if (STATE.era === 'classic') {
+      this.tone(f, 0.11, 'square', 0.11, f * 1.45);
+    } else {
+      // Shimmering harmonic crystal chord
+      this.tone(f, 0.28, 'sine', 0.11);
+      this.tone(f * 1.5, 0.34, 'triangle', 0.06);
+      this.tone(f * 2.0, 0.22, 'sine', 0.04);
+    }
+  }
+  jump() {
+    if (STATE.era === 'classic') {
+      this.tone(190, 0.16, 'square', 0.11, 520);
+    } else {
+      this.tone(140, 0.22, 'sine', 0.14, 380);
+      this.noise(0.18, 0.08, 1800);
+    }
+  }
+  fire() {
+    if (STATE.era === 'classic') {
+      this.tone(920, 0.09, 'sawtooth', 0.09, 180);
+    } else {
+      this.tone(760, 0.12, 'sawtooth', 0.09, 130);
+      this.tone(180, 0.1, 'sine', 0.12, 55);
+    }
+  }
+  eyeWarn() {
+    if (STATE.era === 'classic') {
+      this.tone(150, 0.26, 'sawtooth', 0.08, 120);
+    } else {
+      // Menacing low brass/sub-bass alarm horn
+      this.tone(78, 0.55, 'sawtooth', 0.11, 68);
+      this.tone(117, 0.55, 'triangle', 0.07, 104);
+    }
+  }
+  eyeZap() {
+    if (STATE.era === 'classic') {
+      this.tone(1100, 0.45, 'sawtooth', 0.16, 90);
+      this.noise(0.45, 0.2, 1600);
+    } else {
+      this.tone(95, 0.65, 'sawtooth', 0.2, 32);
+      this.tone(1280, 0.45, 'sawtooth', 0.12, 160);
+      this.noise(0.55, 0.22, 2400);
+    }
+  }
+  explosion() {
+    this.noise(0.5, 0.22, STATE.era === 'aaa' ? 1400 : 900);
+    this.tone(STATE.era === 'aaa' ? 95 : 130, 0.42, 'sawtooth', 0.16, 26);
+  }
+  bonus() {
+    [523, 659, 784, 1046].forEach((f, i) =>
+      setTimeout(() => this.tone(f, 0.14, STATE.era === 'aaa' ? 'triangle' : 'square', 0.1), i * 80)
+    );
+  }
+  eraSwap() {
+    this.tone(180, 0.2, 'sawtooth', 0.1, 920);
+    this.tone(920, 0.24, 'sine', 0.08, 220);
+  }
+  footstep(heavy = false) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    if (STATE.era === 'classic') {
+      this.tone(heavy ? 110 : 155, heavy ? 0.06 : 0.035, 'square', heavy ? 0.055 : 0.025, 65);
+    } else {
+      // Subtle grounded hydraulic servo + steel boot thud
+      this.tone(heavy ? 72 : 105, heavy ? 0.11 : 0.06, 'sine', heavy ? 0.11 : 0.05, 36);
+      this.noise(heavy ? 0.09 : 0.045, heavy ? 0.06 : 0.025, heavy ? 520 : 880);
+    }
+  }
+}
+const sfx = new DualAudioEngine();
+
+/* ============================================================================
+   2. PROCEDURAL 512x512 PBR TEXTURE BAKER (SOBEL NORMAL + ROUGHNESS + EMISSIVE)
+   ============================================================================ */
+function bakeNormalFromHeight(heightCanvas, strength = 2.6) {
+  const w = heightCanvas.width, h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const outC = document.createElement('canvas');
+  outC.width = w; outC.height = h;
+  const octx = outC.getContext('2d');
+  const out = octx.createImageData(w, h);
+  const sample = (x, y) => {
+    const cx = (x + w) % w, cy = (y + h) % h;
+    return src[(cy * w + cx) * 4] / 255;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1), t = sample(x, y - 1), tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y), r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1), b = sample(x, y + 1), br = sample(x + 1, y + 1);
+      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -dx * strength, ny = -dy * strength, nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      const idx = (y * w + x) * 4;
+      out.data[idx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      out.data[idx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      out.data[idx + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      out.data[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(out, 0, 0);
+  const tex = new THREE.CanvasTexture(outC);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function bakeBrushedTitaniumSet() {
+  const S = 512;
+  const alb = document.createElement('canvas'); alb.width = alb.height = S;
+  const rgh = document.createElement('canvas'); rgh.width = rgh.height = S;
+  const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
+  const ca = alb.getContext('2d'), cr = rgh.getContext('2d'), ch = hgt.getContext('2d');
+
+  ca.fillStyle = '#9aa6b8'; ca.fillRect(0, 0, S, S);
+  cr.fillStyle = '#484848'; cr.fillRect(0, 0, S, S);
+  ch.fillStyle = '#808080'; ch.fillRect(0, 0, S, S);
+
+  // Fine directional metal brushing
+  for (let y = 0; y < S; y += 2) {
+    const v = 135 + Math.floor(Math.random() * 38);
+    ca.fillStyle = `rgb(${v},${v + 8},${v + 18})`; ca.fillRect(0, y, S, 2);
+    const rv = 48 + Math.floor(Math.random() * 36);
+    cr.fillStyle = `rgb(${rv},${rv},${rv})`; cr.fillRect(0, y, S, 2);
+  }
+  // Machined armor seams & beveled borders
+  ca.strokeStyle = '#333b48'; ca.lineWidth = 6; ca.strokeRect(12, 12, S - 24, S - 24);
+  ch.strokeStyle = '#202020'; ch.lineWidth = 8; ch.strokeRect(12, 12, S - 24, S - 24);
+  ch.strokeStyle = '#d8d8d8'; ch.lineWidth = 3; ch.strokeRect(20, 20, S - 40, S - 40);
+  // Corner rivets/bolts
+  [[38, 38], [S - 38, 38], [38, S - 38], [S - 38, S - 38]].forEach(([bx, by]) => {
+    ca.fillStyle = '#556070'; ca.beginPath(); ca.arc(bx, by, 10, 0, Math.PI * 2); ca.fill();
+    ch.fillStyle = '#ffffff'; ch.beginPath(); ch.arc(bx, by, 10, 0, Math.PI * 2); ch.fill();
+    cr.fillStyle = '#222222'; cr.beginPath(); cr.arc(bx, by, 10, 0, Math.PI * 2); cr.fill();
+  });
+
+  const map = new THREE.CanvasTexture(alb); map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(rgh);
+  const normalMap = bakeNormalFromHeight(hgt, 2.4);
+  [map, roughnessMap, normalMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+  return { map, roughnessMap, normalMap };
+}
+
+function bakeDeckPlateSet(emissiveHex, accentHex) {
+  const S = 512;
+  const alb = document.createElement('canvas'); alb.width = alb.height = S;
+  const rgh = document.createElement('canvas'); rgh.width = rgh.height = S;
+  const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
+  const emi = document.createElement('canvas'); emi.width = emi.height = S;
+  const ca = alb.getContext('2d'), cr = rgh.getContext('2d'), ch = hgt.getContext('2d'), ce = emi.getContext('2d');
+
+  // Heavy dark gunmetal/obsidian machined floor
+  ca.fillStyle = '#151b26'; ca.fillRect(0, 0, S, S);
+  cr.fillStyle = '#6e6e6e'; cr.fillRect(0, 0, S, S);
+  ch.fillStyle = '#888888'; ch.fillRect(0, 0, S, S);
+  ce.fillStyle = '#000000'; ce.fillRect(0, 0, S, S);
+
+  // Glossy beveled outer frame
+  ca.strokeStyle = '#39465c'; ca.lineWidth = 22; ca.strokeRect(11, 11, S - 22, S - 22);
+  cr.strokeStyle = '#1a1a1a'; cr.lineWidth = 22; cr.strokeRect(11, 11, S - 22, S - 22);
+  ch.strokeStyle = '#e0e0e0'; ch.lineWidth = 18; ch.strokeRect(14, 14, S - 28, S - 28);
+
+  // Recessed geometric conduit grooves
+  ch.strokeStyle = '#141414'; ch.lineWidth = 14;
+  ch.strokeRect(54, 54, S - 108, S - 108);
+  ch.beginPath();
+  ch.moveTo(256, 86); ch.lineTo(426, 256); ch.lineTo(256, 426); ch.lineTo(86, 256); ch.closePath();
+  ch.stroke();
+
+  // Emissive circuit conduit map
+  ce.strokeStyle = emissiveHex; ce.lineWidth = 10;
+  ce.strokeRect(54, 54, S - 108, S - 108);
+  ce.strokeStyle = accentHex; ce.lineWidth = 8;
+  ce.beginPath();
+  ce.moveTo(256, 86); ce.lineTo(426, 256); ce.lineTo(256, 426); ce.lineTo(86, 256); ce.closePath();
+  ce.stroke();
+  ce.fillStyle = emissiveHex; ce.beginPath(); ce.arc(256, 256, 22, 0, Math.PI * 2); ce.fill();
+
+  // Corner steel bolts
+  [[32, 32], [S - 32, 32], [32, S - 32], [S - 32, S - 32]].forEach(([bx, by]) => {
+    ca.fillStyle = '#6c7c96'; ca.beginPath(); ca.arc(bx, by, 10, 0, Math.PI * 2); ca.fill();
+    ch.fillStyle = '#ffffff'; ch.beginPath(); ch.arc(bx, by, 10, 0, Math.PI * 2); ch.fill();
+  });
+
+  const map = new THREE.CanvasTexture(alb); map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(rgh);
+  const normalMap = bakeNormalFromHeight(hgt, 3.0);
+  const emissiveMap = new THREE.CanvasTexture(emi); emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, roughnessMap, normalMap, emissiveMap };
+}
+
+function bakeCarbonWeaveSet() {
+  const S = 256;
+  const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
+  const ch = hgt.getContext('2d');
+  ch.fillStyle = '#404040'; ch.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 16) {
+    for (let x = 0; x < S; x += 16) {
+      const odd = ((x + y) / 16) % 2 === 0;
+      ch.fillStyle = odd ? '#b8b8b8' : '#686868';
+      ch.fillRect(x + 1, y + 1, 14, 14);
+    }
+  }
+  const normalMap = bakeNormalFromHeight(hgt, 1.8);
+  const roughnessMap = new THREE.CanvasTexture(hgt);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(4, 4); roughnessMap.repeat.set(4, 4);
+  return { normalMap, roughnessMap };
+}
+
+const PBR_TITANIUM = bakeBrushedTitaniumSet();
+const PBR_CARBON = bakeCarbonWeaveSet();
+const PBR_DECK_RED = bakeDeckPlateSet('#ff2a1a', '#ff7722');
+const PBR_DECK_BLUE = bakeDeckPlateSet('#00d8ff', '#0088ff');
+const PBR_DECK_GREEN = bakeDeckPlateSet('#00ff77', '#00cc55');
+const PBR_DECK_GOLD = bakeDeckPlateSet('#ffd000', '#ff8800');
+
+/* ============================================================================
+   3. RENDERER, HDR PMREM IBL & POST-PROCESSING PIPELINE
+   ============================================================================ */
+const container = document.getElementById('game-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+// Bake High-Contrast HDR Studio Softbox Environment Map via PMREMGenerator
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.background = new THREE.Color(0x040814);
+const stripGeo = new THREE.BoxGeometry(26, 2.2, 6);
+[
+  { p: [0, 18, 0], c: 0xffffff, s: 1.4 },
+  { p: [-22, 8, -10], c: 0x00f0ff, s: 1.2 },
+  { p: [22, 6, 8], c: 0xff2a66, s: 1.1 },
+  { p: [0, -14, -18], c: 0xffbb33, s: 0.9 },
+  { p: [0, 8, 22], c: 0x33aaff, s: 1.0 }
+].forEach(l => {
+  const m = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: l.c }));
+  m.position.set(...l.p); m.lookAt(0, 0, 0); m.scale.setScalar(l.s);
+  envScene.add(m);
+});
+const hdrEnvMap = pmrem.fromScene(envScene, 0.03).texture;
+pmrem.dispose();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 600);
+
+// Post-Processing Composer (Active in AAA Mode)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.55, 0.45, 0.72
+);
+const CinematicShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uAberration: { value: 0.0012 },
+    uVignette: { value: 0.28 }
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uAberration;
+    uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec2 dir = vUv - 0.5;
+      float dist = length(dir);
+      vec2 off = dir * dist * uAberration * 4.0;
+      float r = texture2D(tDiffuse, vUv + off).r;
+      float g = texture2D(tDiffuse, vUv).g;
+      float b = texture2D(tDiffuse, vUv - off).b;
+      vec3 col = vec3(r, g, b);
+      col *= smoothstep(0.95, 0.95 - uVignette, dist);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+};
+const cinematicPass = new ShaderPass(CinematicShader);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(cinematicPass);
+composer.addPass(outputPass);
+
+// Lighting Rig
+const ambLight = new THREE.AmbientLight(0xd8ecff, 0.35);
+scene.add(ambLight);
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+keyLight.position.set(16, 30, 18);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 95;
+keyLight.shadow.camera.left = -28; keyLight.shadow.camera.right = 28;
+keyLight.shadow.camera.top = 28; keyLight.shadow.camera.bottom = -28;
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0x00f0ff, 12, 70);
+rimLight.position.set(-18, 12, 10);
+scene.add(rimLight);
+const eyeLight = new THREE.PointLight(0xff2238, 0, 60);
+scene.add(eyeLight);
+
+/* ============================================================================
+   4. CRAZY DEEP SPACE AAA ENVIRONMENT (NEBULA, RINGED PLANET, DYSON RINGS)
+   ============================================================================ */
+const aaaSpaceGroup = new THREE.Group();
+scene.add(aaaSpaceGroup);
+
+// 4A. Custom GLSL Volumetric FBM Nebula Sky Dome
+const nebulaMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `
+    varying vec3 vDir;
+    void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    varying vec3 vDir;
+    float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float noise(vec3 p) {
+      vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+        mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y),
+        f.z
+      );
+    }
+    float fbm(vec3 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.05; a *= 0.5; }
+      return v;
+    }
+    void main() {
+      vec3 d = normalize(vDir);
+      float n1 = fbm(d * 2.8 + vec3(uTime * 0.012, 0.0, 0.0));
+      float n2 = fbm(d * 5.2 - vec3(0.0, uTime * 0.015, uTime * 0.01));
+      vec3 col = vec3(0.012, 0.018, 0.042);
+      col += vec3(0.0, 0.24, 0.42) * smoothstep(0.38, 0.85, n1);
+      col += vec3(0.42, 0.04, 0.24) * smoothstep(0.48, 0.9, n2);
+      col += vec3(0.32, 0.18, 0.04) * smoothstep(0.62, 0.95, n1 * n2 * 1.5);
+      // Galactic horizon band
+      float band = exp(-abs(d.y + 0.08) * 5.5);
+      col += vec3(0.05, 0.16, 0.30) * band * 0.7;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+aaaSpaceGroup.add(new THREE.Mesh(new THREE.SphereGeometry(280, 32, 24), nebulaMat));
+
+// 4B. Colossal Ringed Alien Gas Giant on the Horizon
+const planetGroup = new THREE.Group();
+planetGroup.position.set(62, 26, -155);
+const planetMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `
+    varying vec3 vNorm; varying vec3 vView; varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vNorm = normalize(normalMatrix * normal);
+      vView = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    varying vec3 vNorm; varying vec3 vView; varying vec2 vUv;
+    void main() {
+      float bands = sin(vUv.y * 34.0 + sin(vUv.x * 12.0 + uTime * 0.2) * 1.4) * 0.5 + 0.5;
+      float storms = sin(vUv.y * 16.0 - uTime * 0.15) * cos(vUv.x * 20.0) * 0.5 + 0.5;
+      vec3 baseCol = mix(vec3(0.08, 0.22, 0.42), vec3(0.75, 0.32, 0.18), bands);
+      baseCol = mix(baseCol, vec3(0.95, 0.72, 0.42), storms * 0.32);
+      vec3 lightDir = normalize(vec3(0.65, 0.45, 0.6));
+      float diff = max(dot(normalize(vNorm), lightDir), 0.05);
+      float rim = pow(1.0 - max(dot(normalize(vNorm), normalize(vView)), 0.0), 3.0);
+      vec3 col = baseCol * diff + vec3(0.0, 0.85, 1.0) * rim * 0.85;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+planetGroup.add(new THREE.Mesh(new THREE.SphereGeometry(28, 40, 32), planetMat));
+
+const planetRings = new THREE.Mesh(
+  new THREE.RingGeometry(35, 58, 72),
+  new THREE.MeshBasicMaterial({
+    color: 0x66ccff, side: THREE.DoubleSide, transparent: true, opacity: 0.28
+  })
+);
+planetRings.rotation.x = Math.PI * 0.42;
+planetRings.rotation.y = 0.25;
+planetGroup.add(planetRings);
+aaaSpaceGroup.add(planetGroup);
+
+// 4C. Rotating Orbital Dyson Megastructure Rings
+const dysonMat = new THREE.MeshStandardMaterial({
+  color: 0x26354d, metalness: 0.92, roughness: 0.24, emissive: 0x003355, emissiveIntensity: 0.55
+});
+const dysonRing1 = new THREE.Mesh(new THREE.TorusGeometry(92, 1.6, 12, 96), dysonMat);
+dysonRing1.position.set(0, -10, -78);
+dysonRing1.rotation.x = Math.PI * 0.38;
+aaaSpaceGroup.add(dysonRing1);
+
+const dysonRing2 = new THREE.Mesh(new THREE.TorusGeometry(118, 1.1, 10, 96), dysonMat);
+dysonRing2.position.set(0, 6, -90);
+dysonRing2.rotation.x = Math.PI * 0.54;
+dysonRing2.rotation.y = 0.35;
+aaaSpaceGroup.add(dysonRing2);
+
+// 4D. Deep-Space Starfield & Volumetric Cosmic Dust
+const dustCount = 1600;
+const dustPos = new Float32Array(dustCount * 3);
+const dustCol = new Float32Array(dustCount * 3);
+const tmpCol = new THREE.Color();
+for (let i = 0; i < dustCount; i++) {
+  const r = 60 + Math.random() * 190;
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(2 * Math.random() - 1);
+  dustPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+  dustPos[i * 3 + 1] = r * Math.cos(ph);
+  dustPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  tmpCol.setHSL(0.52 + Math.random() * 0.18, 0.8, 0.65 + Math.random() * 0.35);
+  dustCol[i * 3] = tmpCol.r; dustCol[i * 3 + 1] = tmpCol.g; dustCol[i * 3 + 2] = tmpCol.b;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+dustGeo.setAttribute('color', new THREE.BufferAttribute(dustCol, 3));
+const cosmicDust = new THREE.Points(
+  dustGeo,
+  new THREE.PointsMaterial({ size: 0.9, vertexColors: true, transparent: true, opacity: 0.85 })
+);
+aaaSpaceGroup.add(cosmicDust);
+
+/* ============================================================================
+   5. GLOBAL GAME STATE, DUAL-WORLD REGISTRY & PBR / 1984 MATERIAL LIBRARIES
+   ============================================================================ */
+const CAM_PRESETS = [
+  { label: '1x', mult: 1, y: 17.5, z: 18.5, fov: 56 },
+  { label: '2x', mult: 2, y: 12.2, z: 12.8, fov: 54 },
+  { label: '3x', mult: 3, y: 7.4,  z: 8.2,  fov: 58 }
+];
+
+const STATE = {
+  era: 'aaa',
+  mode: 'title',
+  level: 1,
+  score: 0,
+  bestScore: Number(localStorage.getItem('irobot_best') || 25000),
+  nextBonusLife: 20000,
+  lives: 3,
+  redsLeft: 0,
+  camIdx: 1,
+  eyeState: 'closed',
+  eyeTimer: 3.2,
+  shieldBroken: false,
+  levelClearing: false,
+  paused: false,
+  shake: 0,
+  aberrationPulse: 0,
+  doodleTimer: 180
+};
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+const dualNodes = [];
+function registerDualNode(aaaObj, classicObj) {
+  const root = new THREE.Group();
+  aaaObj.visible = (STATE.era === 'aaa');
+  classicObj.visible = (STATE.era === 'classic');
+  root.add(aaaObj, classicObj);
+  dualNodes.push({ aaa: aaaObj, classic: classicObj });
+  return root;
+}
+
+function setEra(era, withWipe = false) {
+  STATE.era = era;
+  const isAAA = (era === 'aaa');
+  document.body.classList.toggle('era-aaa', isAAA);
+  document.body.classList.toggle('era-classic', !isAAA);
+  document.getElementById('era-pill-label').textContent = isAAA
+    ? '[M] ULTRAREALISTIC AAA'
+    : '[M] 1984 CLASSIC';
+
+  scene.background = new THREE.Color(isAAA ? 0x020510 : 0x000000);
+  scene.environment = isAAA ? hdrEnvMap : null;
+  aaaSpaceGroup.visible = isAAA;
+  ambLight.intensity = isAAA ? 0.35 : 0.95;
+  keyLight.intensity = isAAA ? 2.4 : 1.15;
+  rimLight.intensity = isAAA ? 12 : 0;
+  if (!isAAA) eyeLight.intensity = 0;
+
+  for (const n of dualNodes) {
+    n.aaa.visible = isAAA;
+    n.classic.visible = !isAAA;
+  }
+
+  if (withWipe) {
+    sfx.eraSwap();
+    const wipe = document.getElementById('era-wipe');
+    wipe.classList.remove('active');
+    void wipe.offsetWidth;
+    wipe.classList.add('active');
+  }
+  sfx.syncPad();
+}
+
+// AAA PBR Material Library (HDR IBL Reflections + Procedural 512px Normal/Roughness/Emissive Maps)
+const MAT_AAA = {
+  chrome: new THREE.MeshPhysicalMaterial({
+    color: 0xe8f2ff, metalness: 1.0, roughness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.05
+  }),
+  titanium: new THREE.MeshStandardMaterial({
+    color: 0xc2d2e8, map: PBR_TITANIUM.map, roughnessMap: PBR_TITANIUM.roughnessMap,
+    normalMap: PBR_TITANIUM.normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
+    metalness: 0.88, roughness: 0.34
+  }),
+  darkSteel: new THREE.MeshStandardMaterial({
+    color: 0x263142, normalMap: PBR_CARBON.normalMap, roughnessMap: PBR_CARBON.roughnessMap,
+    metalness: 0.82, roughness: 0.45
+  }),
+  cyanGlow: new THREE.MeshStandardMaterial({
+    color: 0x00f0ff, emissive: 0x00e8ff, emissiveIntensity: 2.6, roughness: 0.15, metalness: 0.2
+  }),
+  redGlow: new THREE.MeshStandardMaterial({
+    color: 0xff2238, emissive: 0xff1a30, emissiveIntensity: 2.6, roughness: 0.15, metalness: 0.2
+  }),
+  amberGlow: new THREE.MeshStandardMaterial({
+    color: 0xffaa00, emissive: 0xff8800, emissiveIntensity: 2.4, roughness: 0.2, metalness: 0.3
+  }),
+  tileRed: new THREE.MeshStandardMaterial({
+    map: PBR_DECK_RED.map, roughnessMap: PBR_DECK_RED.roughnessMap, normalMap: PBR_DECK_RED.normalMap,
+    emissive: 0xff2a1a, emissiveMap: PBR_DECK_RED.emissiveMap, emissiveIntensity: 2.2,
+    metalness: 0.78, roughness: 0.32
+  }),
+  tileBlue: new THREE.MeshStandardMaterial({
+    map: PBR_DECK_BLUE.map, roughnessMap: PBR_DECK_BLUE.roughnessMap, normalMap: PBR_DECK_BLUE.normalMap,
+    emissive: 0x00c8ff, emissiveMap: PBR_DECK_BLUE.emissiveMap, emissiveIntensity: 2.0,
+    metalness: 0.82, roughness: 0.28
+  }),
+  tileGreen: new THREE.MeshStandardMaterial({
+    map: PBR_DECK_GREEN.map, roughnessMap: PBR_DECK_GREEN.roughnessMap, normalMap: PBR_DECK_GREEN.normalMap,
+    emissive: 0x00ff77, emissiveMap: PBR_DECK_GREEN.emissiveMap, emissiveIntensity: 1.8,
+    metalness: 0.78, roughness: 0.32
+  }),
+  tileGold: new THREE.MeshStandardMaterial({
+    map: PBR_DECK_GOLD.map, roughnessMap: PBR_DECK_GOLD.roughnessMap, normalMap: PBR_DECK_GOLD.normalMap,
+    emissive: 0xffc800, emissiveMap: PBR_DECK_GOLD.emissiveMap, emissiveIntensity: 1.9,
+    metalness: 0.86, roughness: 0.25
+  })
+};
+
+// 1984 Classic Atari Flat-Shaded Polygon Material Library
+const MAT_1984 = {
+  red:     new THREE.MeshLambertMaterial({ color: 0xff2222, flatShading: true }),
+  blue:    new THREE.MeshLambertMaterial({ color: 0x2266ff, flatShading: true }),
+  green:   new THREE.MeshLambertMaterial({ color: 0x00dd55, flatShading: true }),
+  yellow:  new THREE.MeshLambertMaterial({ color: 0xffe600, flatShading: true }),
+  cyan:    new THREE.MeshLambertMaterial({ color: 0x00eeff, flatShading: true }),
+  magenta: new THREE.MeshLambertMaterial({ color: 0xff22cc, flatShading: true }),
+  orange:  new THREE.MeshLambertMaterial({ color: 0xff7700, flatShading: true }),
+  white:   new THREE.MeshLambertMaterial({ color: 0xf0f4ff, flatShading: true }),
+  dark:    new THREE.MeshLambertMaterial({ color: 0x111118, flatShading: true })
+};
+
+/* ============================================================================
+   6. DUAL-WORLD 3D ENTITY FACTORIES (AAA SCULPTED PBR vs 1984 FLAT-POLY)
+   ============================================================================ */
+// 6A. Player Robot (#1984): Articulated Multi-Joint Chrome/Titanium Mech vs Blocky 1984 Atari Bot
+function createDualRobot() {
+  // --- AAA SCULPTED ARTICULATED MECH ---
+  const aaa = new THREE.Group();
+
+  // Pelvis / Hip Root (handles stride bob, hip sway, landing squash)
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 0.88;
+  aaa.add(bodyPivot);
+
+  const pelvis = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.28, 0.46, 2, 0.06), MAT_AAA.darkSteel);
+  pelvis.castShadow = true;
+  bodyPivot.add(pelvis);
+
+  // Upper Torso Group (handles forward run lean + natural counter-rotation against hips)
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.y = 0.14;
+  bodyPivot.add(torsoGroup);
+
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.2, 10), MAT_AAA.chrome);
+  waist.position.y = 0.08;
+  torsoGroup.add(waist);
+
+  const torso = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.82, 0.62, 3, 0.1), MAT_AAA.titanium);
+  torso.position.y = 0.56;
+  torso.castShadow = true;
+  torsoGroup.add(torso);
+
+  // Fusion Core Ring on Chest (front faces -Z)
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.045, 10, 24), MAT_AAA.chrome);
+  coreRing.position.set(0, 0.6, -0.32);
+  torsoGroup.add(coreRing);
+  const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT_AAA.cyanGlow);
+  coreGlow.position.set(0, 0.6, -0.31);
+  torsoGroup.add(coreGlow);
+
+  // Back Jet-Pack Thruster Housing
+  const jetpack = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.54, 0.26, 2, 0.06), MAT_AAA.darkSteel);
+  jetpack.position.set(0, 0.58, 0.38);
+  torsoGroup.add(jetpack);
+
+  // Articulated Neck + Helmet Head Group
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.02;
+  torsoGroup.add(headGroup);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.14, 10), MAT_AAA.darkSteel);
+  neck.position.y = 0.04;
+  headGroup.add(neck);
+
+  const head = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.5, 0.6, 3, 0.12), MAT_AAA.chrome);
+  head.position.y = 0.32;
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const visor = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.14, 0.12, 2, 0.03), MAT_AAA.cyanGlow);
+  visor.position.set(0, 0.34, -0.28);
+  headGroup.add(visor);
+
+  [-0.22, 0.22].forEach(ax => {
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.32, 6), MAT_AAA.chrome);
+    ant.position.set(ax, 0.7, 0.05);
+    headGroup.add(ant);
+  });
+
+  // Articulated Left Arm (Shoulder + Upper Arm + Elbow + Forearm)
+  const armL = new THREE.Group();
+  armL.position.set(-0.62, 0.82, 0);
+  armL.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), MAT_AAA.chrome));
+  const upperArmL = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.36, 0.22, 2, 0.05), MAT_AAA.titanium);
+  upperArmL.position.y = -0.2;
+  armL.add(upperArmL);
+  const elbowL = new THREE.Group();
+  elbowL.position.y = -0.38;
+  elbowL.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT_AAA.chrome));
+  const foreArmL = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.36, 0.2, 2, 0.04), MAT_AAA.darkSteel);
+  foreArmL.position.y = -0.2;
+  elbowL.add(foreArmL);
+  armL.add(elbowL);
+  torsoGroup.add(armL);
+
+  // Articulated Right Arm + Twin-Rail Plasma Cannon
+  const armR = new THREE.Group();
+  armR.position.set(0.62, 0.82, 0);
+  armR.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), MAT_AAA.chrome));
+  const upperArmR = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.36, 0.22, 2, 0.05), MAT_AAA.titanium);
+  upperArmR.position.y = -0.2;
+  armR.add(upperArmR);
+  const elbowR = new THREE.Group();
+  elbowR.position.y = -0.38;
+  elbowR.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT_AAA.chrome));
+  const foreArmR = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.34, 0.24, 2, 0.04), MAT_AAA.darkSteel);
+  foreArmR.position.y = -0.18;
+  elbowR.add(foreArmR);
+  const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.7, 8), MAT_AAA.chrome);
+  rail1.rotation.x = Math.PI / 2; rail1.position.set(-0.055, -0.28, -0.34);
+  const rail2 = rail1.clone(); rail2.position.x = 0.055;
+  const railCore = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.58), MAT_AAA.cyanGlow);
+  railCore.position.set(0, -0.28, -0.31);
+  elbowR.add(rail1, rail2, railCore);
+  armR.add(elbowR);
+  torsoGroup.add(armR);
+
+  // Articulated Bipedal Legs (Hip -> Thigh -> Knee -> Shin -> Ankle -> Foot + Thruster)
+  const makeLeg = (sx) => {
+    const hip = new THREE.Group();
+    hip.position.set(sx, -0.04, 0);
+    hip.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), MAT_AAA.chrome));
+
+    const thigh = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.4, 0.28, 2, 0.05), MAT_AAA.titanium);
+    thigh.position.y = -0.21;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.y = -0.4;
+    const kneeCap = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.16, 0.22, 2, 0.04), MAT_AAA.chrome);
+    kneeCap.position.set(0, 0, -0.06);
+    knee.add(kneeCap);
+
+    const shin = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.38, 0.24, 2, 0.04), MAT_AAA.darkSteel);
+    shin.position.y = -0.2;
+    shin.castShadow = true;
+    knee.add(shin);
+
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.34, 8), MAT_AAA.chrome);
+    piston.position.set(0, -0.18, 0.12);
+    knee.add(piston);
+
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.38;
+    const boot = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.14, 0.48, 2, 0.04), MAT_AAA.titanium);
+    boot.position.set(0, -0.04, -0.08);
+    boot.castShadow = true;
+    ankle.add(boot);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.46), MAT_AAA.darkSteel);
+    sole.position.set(0, -0.11, -0.08);
+    ankle.add(sole);
+
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.58, 8), MAT_AAA.cyanGlow);
+    flame.rotation.x = Math.PI;
+    flame.position.set(0, -0.38, -0.02);
+    flame.visible = false;
+    ankle.add(flame);
+
+    knee.add(ankle);
+    hip.add(knee);
+    hip.userData = { knee, ankle, flame };
+    return hip;
+  };
+  const legL = makeLeg(-0.24), legR = makeLeg(0.24);
+  bodyPivot.add(legL, legR);
+
+  // --- 1984 CLASSIC FLAT-POLY ATARI BOT (Proper Joint Pivots for Real Gait) ---
+  const classic = new THREE.Group();
+  const cBody = new THREE.Group();
+  cBody.position.y = 0.78;
+  classic.add(cBody);
+
+  const cTorso = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.9, 0.56), MAT_1984.blue);
+  cTorso.position.y = 0.46; cBody.add(cTorso);
+  const cHead = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.48, 0.52), MAT_1984.white);
+  cHead.position.y = 1.18; cBody.add(cHead);
+  const cVisor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.1), MAT_1984.red);
+  cVisor.position.set(0, 1.2, -0.25); cBody.add(cVisor);
+
+  const makeClassicLimb = (w, h, d, mat, px, py) => {
+    const g = new THREE.Group(); g.position.set(px, py, 0);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.y = -h * 0.5; g.add(m);
+    return g;
+  };
+  const cLegL = makeClassicLimb(0.24, 0.78, 0.28, MAT_1984.red, -0.24, 0.0);
+  const cLegR = makeClassicLimb(0.24, 0.78, 0.28, MAT_1984.red, 0.24, 0.0);
+  const cArmL = makeClassicLimb(0.2, 0.62, 0.22, MAT_1984.white, -0.56, 0.82);
+  const cArmR = makeClassicLimb(0.2, 0.62, 0.22, MAT_1984.white, 0.56, 0.82);
+  cBody.add(cLegL, cLegR, cArmL, cArmR);
+
+  const root = registerDualNode(aaa, classic);
+  root.userData.parts = {
+    bodyPivot, torsoGroup, headGroup,
+    armL, elbowL, armR, elbowR,
+    legL, kneeL: legL.userData.knee, ankleL: legL.userData.ankle, flameL: legL.userData.flame,
+    legR, kneeR: legR.userData.knee, ankleR: legR.userData.ankle, flameR: legR.userData.flame,
+    cBody, cLegL, cLegR, cArmL, cArmR
+  };
+  return root;
+}
+
+// Biomechanical Bipedal Walk, Idle, Jump & Landing Animator (Drives Both AAA & Classic)
+function animateRobotPose(robot, dt, { walkPhase, walkBlend, jumping, vy, landSquash = 0, recoil = 0, turnLean = 0, idleTime = 0 }) {
+  const p = robot.userData.parts;
+  if (!p) return;
+
+  const b = walkBlend;
+  const squash = landSquash;
+  const idleBreath = Math.sin(idleTime * 2.6) * 0.025 * (1 - b);
+
+  if (jumping) {
+    // Dynamic Mid-Air Jet-Boost Pose
+    const rise = THREE.MathUtils.clamp(vy / 12, -1, 1);
+    p.bodyPivot.position.y = 0.88 + 0.06;
+    p.bodyPivot.rotation.set(0, 0, turnLean * 0.22);
+    p.torsoGroup.rotation.set(-0.22 + rise * 0.08, 0, 0);
+    p.headGroup.rotation.set(0.14, 0, 0);
+
+    // Leading leg tucked forward, trailing leg extended back
+    p.legL.rotation.x = THREE.MathUtils.lerp(p.legL.rotation.x, 0.65, dt * 12);
+    p.kneeL.rotation.x = THREE.MathUtils.lerp(p.kneeL.rotation.x, -1.05, dt * 12);
+    p.ankleL.rotation.x = THREE.MathUtils.lerp(p.ankleL.rotation.x, -0.25, dt * 12);
+
+    p.legR.rotation.x = THREE.MathUtils.lerp(p.legR.rotation.x, -0.35, dt * 12);
+    p.kneeR.rotation.x = THREE.MathUtils.lerp(p.kneeR.rotation.x, -0.45, dt * 12);
+    p.ankleR.rotation.x = THREE.MathUtils.lerp(p.ankleR.rotation.x, -0.35, dt * 12);
+
+    p.armL.rotation.x = THREE.MathUtils.lerp(p.armL.rotation.x, -0.55, dt * 10);
+    p.armL.rotation.z = THREE.MathUtils.lerp(p.armL.rotation.z, -0.35, dt * 10);
+    p.elbowL.rotation.x = 0.55;
+    p.armR.rotation.x = THREE.MathUtils.lerp(p.armR.rotation.x, 0.45 + recoil * 0.35, dt * 12);
+    p.elbowR.rotation.x = 0.5 - recoil * 0.2;
+
+    const pulse = 0.85 + Math.sin(idleTime * 45) * 0.3;
+    p.flameL.visible = p.flameR.visible = true;
+    p.flameL.scale.set(1, pulse, 1);
+    p.flameR.scale.set(1, pulse, 1);
+
+    p.cBody.position.y = 0.82;
+    p.cLegL.rotation.x = 0.5; p.cLegR.rotation.x = -0.35;
+    p.cArmL.rotation.x = -0.5; p.cArmR.rotation.x = 0.4;
+  } else {
+    // Grounded Realistic Bipedal Walk / Run / Idle Cycle
+    const strideBob = Math.cos(walkPhase * 2) * 0.068 * b;
+    const dropSquash = squash * 0.16;
+    p.bodyPivot.position.y = 0.88 + strideBob + idleBreath - dropSquash;
+    // Subtle weight shift (pelvis roll + hip twist) + lean into turns
+    p.bodyPivot.rotation.set(0, Math.sin(walkPhase) * 0.1 * b, Math.sin(walkPhase) * 0.06 * b + turnLean * 0.18);
+
+    // Torso leans forward into stride & counter-rotates opposite to pelvis
+    p.torsoGroup.rotation.set(
+      -0.16 * b - squash * 0.22 + idleBreath * 0.6,
+      -Math.sin(walkPhase) * 0.15 * b,
+      -Math.sin(walkPhase) * 0.04 * b
+    );
+    // Head stabilizes forward
+    p.headGroup.rotation.set(0.1 * b, Math.sin(walkPhase) * 0.05 * b, 0);
+
+    // Articulated Leg Kinematics (Local -Z is forward: +rotX = swing forward, -kneeRotX = bend knee backward)
+    const driveLeg = (hip, knee, ankle, ph) => {
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
+      const hipRot = s * 0.68 * b + squash * 0.38;
+      // Knee bends deeply during forward swing (c > 0), extends at heel strike (s ≈ 1), flexes on push-off (s < 0)
+      const kneeRot = -(Math.max(0, c) * 0.92 + Math.max(0, -s) * 0.32 + 0.08 * b + squash * 0.72);
+      // Ankle counter-rotates so boot sole stays flush with deck during stance & rolls cleanly off toes
+      const ankleRot = -(hipRot + kneeRot) * 0.78 + s * 0.14 * b;
+      hip.rotation.x = THREE.MathUtils.lerp(hip.rotation.x, hipRot, dt * 18);
+      knee.rotation.x = THREE.MathUtils.lerp(knee.rotation.x, kneeRot, dt * 18);
+      ankle.rotation.x = THREE.MathUtils.lerp(ankle.rotation.x, ankleRot, dt * 18);
+    };
+    driveLeg(p.legL, p.kneeL, p.ankleL, walkPhase);
+    driveLeg(p.legR, p.kneeR, p.ankleR, walkPhase + Math.PI);
+
+    // Natural Opposite Arm Swing + Combat Plasma Cannon Hold & Recoil
+    const armSwingL = -Math.sin(walkPhase) * 0.58 * b;
+    p.armL.rotation.x = THREE.MathUtils.lerp(p.armL.rotation.x, armSwingL, dt * 16);
+    p.armL.rotation.z = THREE.MathUtils.lerp(p.armL.rotation.z, -0.06 - 0.06 * b, dt * 12);
+    p.elbowL.rotation.x = THREE.MathUtils.lerp(p.elbowL.rotation.x, 0.22 + (0.28 + Math.max(0, -Math.sin(walkPhase)) * 0.45) * b, dt * 16);
+
+    const armSwingR = Math.sin(walkPhase) * 0.24 * b + 0.28 + recoil * 0.42;
+    p.armR.rotation.x = THREE.MathUtils.lerp(p.armR.rotation.x, armSwingR, dt * 18);
+    p.armR.rotation.z = THREE.MathUtils.lerp(p.armR.rotation.z, 0.06, dt * 12);
+    p.elbowR.rotation.x = THREE.MathUtils.lerp(p.elbowR.rotation.x, 0.48 - recoil * 0.24, dt * 18);
+
+    p.flameL.visible = p.flameR.visible = false;
+
+    // 1984 Classic Bot Synced Gait
+    p.cBody.position.y = 0.78 + Math.abs(Math.cos(walkPhase)) * 0.055 * b - squash * 0.12;
+    p.cBody.rotation.x = -0.1 * b;
+    p.cLegL.rotation.x = Math.sin(walkPhase) * 0.62 * b;
+    p.cLegR.rotation.x = -Math.sin(walkPhase) * 0.62 * b;
+    p.cArmL.rotation.x = -Math.sin(walkPhase) * 0.5 * b;
+    p.cArmR.rotation.x = Math.sin(walkPhase) * 0.35 * b + recoil * 0.35;
+  }
+}
+
+// 6B. Colossal Big Brother Dyson-Optic Eye (AAA) vs Flat-Poly Floating Eye (1984)
+function createDualBigBrotherEye() {
+  // --- AAA CYBERNETIC DYSON-OPTIC BOSS ---
+  const aaa = new THREE.Group();
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.16, 12, 48), MAT_AAA.chrome);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.14, 10, 48), MAT_AAA.titanium);
+  const ring3 = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.1, 10, 40), MAT_AAA.darkSteel);
+  aaa.add(ring1, ring2, ring3);
+
+  // 10 Articulated Armored Titanium Shutter Eyelids
+  const shutters = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = (i / 10) * Math.PI * 2;
+    const pivot = new THREE.Group();
+    pivot.rotation.z = ang;
+    const blade = new THREE.Mesh(new RoundedBoxGeometry(0.58, 1.25, 0.22, 2, 0.04), MAT_AAA.titanium);
+    blade.position.set(0, 1.35, 1.15);
+    pivot.add(blade);
+    aaa.add(pivot);
+    shutters.push(blade);
+  }
+
+  // Animated Pulsing GLSL Plasma Iris
+  const irisMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x00ff77) } },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        float a = atan(p.y, p.x);
+        float pupil = smoothstep(0.24, 0.28, r);
+        float rays = sin(a * 24.0 + uTime * 3.0) * 0.5 + 0.5;
+        float rings = sin(r * 28.0 - uTime * 5.0) * 0.5 + 0.5;
+        vec3 col = uColor * (0.65 + 0.65 * rays * rings) * pupil;
+        col *= smoothstep(1.0, 0.72, r);
+        gl_FragColor = vec4(col * 1.8, 1.0);
+      }
+    `
+  });
+  const irisMesh = new THREE.Mesh(new THREE.CircleGeometry(1.52, 36), irisMat);
+  irisMesh.position.z = 0.85;
+  aaa.add(irisMesh);
+  // Refractive Clearcoated Glass Cornea Dome
+  const cornea = new THREE.Mesh(
+    new THREE.SphereGeometry(1.68, 28, 20),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, metalness: 0.05, roughness: 0.02, transmission: 0.72,
+      ior: 1.45, clearcoat: 1.0, transparent: true, opacity: 0.42
+    })
+  );
+  aaa.add(cornea);
+
+  // Volumetric Translucent GLSL Spotlight Warning Cone (Apex at Eye Cornea -> Flares Outward +Z & Downward onto Arena)
+  const coneGeo = new THREE.ConeGeometry(8.6, 30, 36, 1, true);
+  coneGeo.translate(0, -15, 0); // Move apex from +15 to (0,0,0), wide open base at (0,-30,0)
+  const coneMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xff2238) },
+      uOpacity: { value: 0.0 },
+      uTime: { value: 0.0 }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        // vUv.y = 1.0 at apex (Eye lens), 0.0 at far wide base
+        float axial = pow(smoothstep(0.0, 0.88, vUv.y), 1.35) * smoothstep(1.0, 0.94, vUv.y);
+        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.35);
+        float scan = 0.82 + 0.18 * sin(vUv.y * 42.0 + uTime * 8.0);
+        float alpha = axial * edge * scan * uOpacity;
+        gl_FragColor = vec4(uColor * (1.1 + 0.5 * vUv.y), alpha);
+      }
+    `
+  });
+  const conePivot = new THREE.Group();
+  conePivot.position.set(0, -0.1, 1.35); // Starts cleanly at the front of the Eye lens
+  const cone = new THREE.Mesh(coneGeo, coneMat);
+  cone.rotation.x = -Math.PI / 2 + 0.18; // Flares forward (+Z) and slightly downward (-Y) onto the deck
+  conePivot.add(cone);
+  aaa.add(conePivot);
+
+  // --- 1984 CLASSIC FLAT-POLY EYE ---
+  const classic = new THREE.Group();
+  const cBall = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 1), MAT_1984.yellow);
+  const cIris = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.3, 8), MAT_1984.green);
+  cIris.rotation.x = Math.PI / 2; cIris.position.z = 1.62;
+  const cPupil = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.35, 8), MAT_1984.dark);
+  cPupil.rotation.x = Math.PI / 2; cPupil.position.z = 1.66;
+  classic.add(cBall, cIris, cPupil);
+
+  const root = registerDualNode(aaa, classic);
+  root.userData.eye = { ring1, ring2, ring3, shutters, irisMat, cone, coneMat, conePivot, cIris };
+  return root;
+}
+
+// 6C. Holographic Hexagonal Force Field (AAA) vs Polygonal Pyramid Shield (1984)
+function createDualShield() {
+  const aaa = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(3.4, 2),
+    new THREE.MeshBasicMaterial({ color: 0x00f0ff, wireframe: true, transparent: true, opacity: 0.42 })
+  );
+  const classic = new THREE.Mesh(
+    new THREE.ConeGeometry(3.8, 4.6, 4),
+    new THREE.MeshBasicMaterial({ color: 0xffe600, wireframe: true })
+  );
+  return registerDualNode(aaa, classic);
+}
+
+// 6D. Dual-World Arena Tile (Beveled PBR Deck + Steel Substructure vs 1984 Flat Box)
+const TILE_SIZE = 2.1;
+const aaaTileGeo = new RoundedBoxGeometry(TILE_SIZE - 0.1, 0.42, TILE_SIZE - 0.1, 2, 0.06);
+const classicTileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.08, 0.44, TILE_SIZE - 0.08);
+const trussGeo = new THREE.BoxGeometry(TILE_SIZE - 0.55, 0.85, TILE_SIZE - 0.55);
+
+function createDualTile(gx, gz, type) {
+  const aaaMat = type === 'red' ? MAT_AAA.tileRed :
+                 type === 'blue' ? MAT_AAA.tileBlue :
+                 type === 'green' ? MAT_AAA.tileGreen : MAT_AAA.tileGold;
+  const cMat = type === 'red' ? MAT_1984.red :
+               type === 'blue' ? MAT_1984.blue :
+               type === 'green' ? MAT_1984.green : MAT_1984.yellow;
+
+  const aaa = new THREE.Group();
+  const top = new THREE.Mesh(aaaTileGeo, aaaMat);
+  top.receiveShadow = true; top.castShadow = true;
+  aaa.add(top);
+  // Industrial steel under-deck truss + cooling strut
+  const sub = new THREE.Mesh(trussGeo, MAT_AAA.darkSteel);
+  sub.position.y = -0.62;
+  aaa.add(sub);
+
+  const classic = new THREE.Mesh(classicTileGeo, cMat);
+  const root = registerDualNode(aaa, classic);
+  root.position.set(gx * TILE_SIZE, -0.21, gz * TILE_SIZE);
+  root.userData.tileMeshes = { aaaTop: top, classicMesh: classic };
+  return root;
+}
+
+// 6E. Dual-World Enemies (Cyber-Raptor, Plasma Turbine, Chrome Interceptor, Armored Core)
+function createDualEnemy(type) {
+  const aaa = new THREE.Group();
+  const classic = new THREE.Group();
+  if (type === 'bird') {
+    // AAA: Cyber-Raptor Hunter Drone
+    aaa.add(new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.7, 6), MAT_AAA.darkSteel).rotateX(Math.PI / 2));
+    const wGeo = new THREE.BoxGeometry(1.75, 0.08, 0.65);
+    const wL = new THREE.Mesh(wGeo, MAT_AAA.chrome); wL.position.set(-0.95, 0, 0.1);
+    const wR = new THREE.Mesh(wGeo, MAT_AAA.chrome); wR.position.set(0.95, 0, 0.1);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), MAT_AAA.redGlow); eye.position.set(0, 0.08, -0.65);
+    aaa.add(wL, wR, eye);
+    aaa.userData.wings = [wL, wR];
+    // 1984 Classic: Origami Bird
+    const cwL = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.4, 3), MAT_1984.orange); cwL.rotation.z = Math.PI / 2; cwL.position.x = -0.6;
+    const cwR = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.4, 3), MAT_1984.orange); cwR.rotation.z = -Math.PI / 2; cwR.position.x = 0.6;
+    classic.add(cwL, cwR);
+  } else if (type === 'roller') {
+    // AAA: Heavy Industrial Plasma Turbine
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 4.0, 16), MAT_AAA.titanium);
+    drum.rotation.z = Math.PI / 2; aaa.add(drum);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.4, 16), MAT_AAA.amberGlow);
+    core.rotation.z = Math.PI / 2; aaa.add(core);
+    for (let i = 0; i < 8; i++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 0.24), MAT_AAA.chrome);
+      const a = (i / 8) * Math.PI * 2;
+      tooth.position.set(0, Math.sin(a) * 1.18, Math.cos(a) * 1.18);
+      aaa.add(tooth);
+    }
+    // 1984 Classic: Yellow Roller
+    const cDrum = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 3.8, 10), MAT_1984.yellow);
+    cDrum.rotation.z = Math.PI / 2; classic.add(cDrum);
+  } else if (type === 'interceptor') {
+    // AAA: Stealth Chrome Interceptor (Viewer Killer)
+    const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), MAT_AAA.chrome);
+    body.scale.set(1.4, 0.45, 1.8);
+    aaa.add(body);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 1.2), MAT_AAA.redGlow); fin.position.y = 0.35;
+    aaa.add(fin);
+    classic.add(new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.0, 4), MAT_1984.magenta).rotateX(Math.PI / 2));
+  } else {
+    // AAA: Armored Chrome Core Sphere (Geodesic Boulder)
+    aaa.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), MAT_AAA.titanium));
+    aaa.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.09, 0), new THREE.MeshBasicMaterial({ color: 0xff2238, wireframe: true })));
+    classic.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), MAT_1984.magenta));
+  }
+  return registerDualNode(aaa, classic);
+}
+
+/* ============================================================================
+   7. SHARED FX: PARTICLES, SHOCKWAVE RINGS, LASER BEAMS
+   ============================================================================ */
+const particles = [];
+const shockwaves = [];
+const beams = [];
+
+function spawnExplosion(pos, colorHex, count = 24, speed = 13) {
+  const geo = new THREE.BoxGeometry(0.34, 0.34, 0.34);
+  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    const vel = new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed * 0.8 + 2, (Math.random() - 0.5) * speed);
+    worldGroup.add(m);
+    particles.push({ mesh: m, vel, life: 0.75 + Math.random() * 0.5 });
+  }
+}
+
+function spawnShockwave(pos, colorHex = 0x00f0ff) {
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.25, 0.48, 28),
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(pos.x, pos.y + 0.08, pos.z);
+  worldGroup.add(mesh);
+  shockwaves.push({ mesh, life: 0.42, maxLife: 0.42 });
+}
+
+function spawnBeam(from, to, colorHex = 0xff2238, dur = 0.35, radius = 0.16) {
+  const dir = new THREE.Vector3().subVectors(to, from);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, len, 10),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.96 })
+  );
+  mesh.position.copy(from).add(to).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  worldGroup.add(mesh);
+  beams.push({ mesh, life: dur, maxLife: dur });
+}
+
+/* ============================================================================
+   8. TITLE / ATTRACT 3D SCENE (FLOATING METALLIC I, ROBOT + SPINNING Я + EYE)
+   ============================================================================ */
+let titleReversedR = null, titleEye = null, titleRobot = null, titleT = 0;
+
+function makeDualLetter(pattern, colorHex, xOff) {
+  const aaa = new THREE.Group(), classic = new THREE.Group();
+  const bGeoA = new RoundedBoxGeometry(0.76, 0.76, 0.76, 2, 0.08);
+  const bGeoC = new THREE.BoxGeometry(0.76, 0.76, 0.76);
+  const mA = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.45, metalness: 0.95, roughness: 0.12 });
+  const mC = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true });
+  pattern.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      if (row[c] === '#') {
+        const px = (c - row.length / 2) * 0.8, py = (4 - r) * 0.8;
+        const ma = new THREE.Mesh(bGeoA, mA); ma.position.set(px, py, 0); aaa.add(ma);
+        const mc = new THREE.Mesh(bGeoC, mC); mc.position.set(px, py, 0); classic.add(mc);
+      }
+    }
+  });
+  const node = registerDualNode(aaa, classic);
+  node.position.x = xOff;
+  return node;
+}
+
+function buildTitleScene() {
+  clearWorld();
+  const logo = new THREE.Group();
+  const L_I = ['###', ' # ', ' # ', ' # ', '###'];
+  const L_R = ['###', '# #', '###', '# #', '# #'];
+  const L_O = ['###', '# #', '# #', '# #', '###'];
+  const L_B = ['## ', '# #', '###', '# #', '###'];
+  const L_T = ['###', ' # ', ' # ', ' # ', ' # '];
+
+  logo.add(makeDualLetter(L_I, 0x00f0ff, -11.2));
+  titleReversedR = makeDualLetter(L_R, 0xff2a9d, -6.2);
+  titleReversedR.scale.x = -1; // Iconic reversed Я!
+  logo.add(titleReversedR);
+  logo.add(makeDualLetter(L_O, 0xffe600, -1.6));
+  logo.add(makeDualLetter(L_B, 0x00ff77, 2.8));
+  logo.add(makeDualLetter(L_O, 0xff7722, 7.2));
+  logo.add(makeDualLetter(L_T, 0x00f0ff, 11.4));
+  logo.position.set(0, 3.6, -11);
+  worldGroup.add(logo);
+
+  // Colossal Big Brother Eye hovering behind logo
+  titleEye = createDualBigBrotherEye();
+  titleEye.position.set(0, -1.2, -16);
+  titleEye.scale.setScalar(1.35);
+  worldGroup.add(titleEye);
+
+  // Orbiting Robot #1984
+  titleRobot = createDualRobot();
+  titleRobot.position.set(-12, 7.5, -10);
+  worldGroup.add(titleRobot);
+
+  camera.position.set(0, 4.2, 16);
+  camera.lookAt(0, 2.4, -12);
+}
+
+function updateTitleScene(dt) {
+  titleT += dt;
+  if (titleReversedR) {
+    const ph = titleT % 6;
+    titleReversedR.rotation.y = THREE.MathUtils.lerp(titleReversedR.rotation.y, (ph > 1.8 && ph < 3.8) ? Math.PI : 0, dt * 5);
+  }
+  if (titleEye) {
+    const e = titleEye.userData.eye;
+    e.ring1.rotation.z += dt * 0.6; e.ring2.rotation.x += dt * 0.5; e.ring3.rotation.y += dt * 0.8;
+    e.irisMat.uniforms.uTime.value = titleT;
+    e.coneMat.uniforms.uTime.value = titleT;
+    e.coneMat.uniforms.uColor.value.setHex(0x00f0ff);
+    e.coneMat.uniforms.uOpacity.value = STATE.era === 'aaa' ? 0.18 : 0.0;
+    e.conePivot.rotation.y = Math.sin(titleT * 0.9) * 0.25;
+  }
+  if (titleRobot) {
+    const p = (titleT % 6) / 6;
+    const hop = Math.abs(Math.sin(p * Math.PI * 5));
+    titleRobot.position.set(-13 + p * 26, 7.6 + hop * 1.4, -10);
+    titleRobot.rotation.y = -Math.PI / 2; // Local -Z faces +X (direction of travel)
+    animateRobotPose(titleRobot, dt, {
+      walkPhase: titleT * 9.5,
+      walkBlend: 1.0,
+      jumping: hop > 0.45,
+      vy: Math.cos(p * Math.PI * 5) * 10,
+      idleTime: titleT
+    });
+  }
+}
+
+/* ============================================================================
+   9. ARENA GAMEPLAY (6 HANDCRAFTED LEVELS + BIG BROTHER EYE + ENEMIES)
+   ============================================================================ */
+const arena = {
+  tiles: new Map(),
+  player: null,
+  px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0,
+  jumping: false, wasJumping: false, coyote: 0,
+  facing: Math.PI, visualYaw: 0, turnLean: 0,
+  walkPhase: 0, walkBlend: 0, lastStepIdx: 0, landSquash: 0, recoil: 0, idleTime: 0,
+  invuln: 0, shootCd: 0,
+  eye: null, shield: null, eyePos: new THREE.Vector3(0, 5.4, -22),
+  enemies: [], bullets: [], transporter: null, landBuilder: false, eyeCycle: 4.2
+};
+
+function tileKey(gx, gz) { return `${gx},${gz}`; }
+
+function addArenaTile(gx, gz, type) {
+  const k = tileKey(gx, gz);
+  if (arena.tiles.has(k)) return;
+  const node = createDualTile(gx, gz, type);
+  worldGroup.add(node);
+  arena.tiles.set(k, { gx, gz, type, node });
+}
+
+function startArenaLevel(lvl) {
+  clearWorld();
+  STATE.mode = 'arena';
+  STATE.level = lvl;
+  STATE.shieldBroken = false;
+  STATE.levelClearing = false;
+  STATE.eyeState = 'closed';
+  STATE.eyeTimer = 3.2;
+
+  arena.tiles.clear();
+  arena.enemies = [];
+  arena.bullets = [];
+  arena.transporter = null;
+  arena.landBuilder = (lvl === 2);
+  arena.eyeCycle = lvl >= 5 ? 3.2 : 4.2;
+
+  // Launchpad
+  for (let gx = -1; gx <= 1; gx++) for (let gz = 5; gz <= 7; gz++) addArenaTile(gx, gz, 'gold');
+
+  const summitZ = -9;
+  if (lvl === 1) {
+    // Level 1: Twin Bridges + Energy Transporter
+    for (let gz = -7; gz <= 4; gz++) {
+      addArenaTile(0, gz, gz % 2 === 0 ? 'red' : 'blue');
+      if (gz >= -5 && gz <= 2) { addArenaTile(-3, gz, 'red'); addArenaTile(3, gz, 'red'); }
+    }
+    [-2, -1, 1, 2].forEach(gx => { addArenaTile(gx, 2, 'green'); addArenaTile(gx, -5, 'green'); });
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('bird', -6, -4); spawnEnemy('bird', 6, -10);
+
+    // Energy Transporter Pad on left
+    const tAAA = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.8, 16), MAT_AAA.cyanGlow);
+    const t1984 = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.8, 10), MAT_1984.cyan);
+    arena.transporter = registerDualNode(tAAA, t1984);
+    arena.transporter.position.set(-6.3, 1.4, 4.2);
+    worldGroup.add(arena.transporter);
+    showCallout('SECTOR 1: TWIN BRIDGES', 'STOMP RED TILES • LEFT BEACON = ENERGY TRANSPORTER');
+  } else if (lvl === 2) {
+    // Level 2: Void Pillars (Land Builder)
+    for (let gz = 2; gz <= 4; gz++) addArenaTile(0, gz, 'blue');
+    [[-3, 1], [3, 1], [0, -1], [-3, -3], [3, -3], [0, -5], [-2, -7], [2, -7]].forEach(([x, z]) => addArenaTile(x, z, 'red'));
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('bird', 0, -6);
+    showCallout('SECTOR 2: VOID PILLARS', 'JUMP OVER GAPS TO CONSTRUCT GLOWING BRIDGES!');
+  } else if (lvl === 3) {
+    // Level 3: The Turbine Arena (Yellow Roller)
+    for (let gz = -7; gz <= 4; gz++) for (let gx = -2; gx <= 2; gx++) addArenaTile(gx, gz, gx === 0 ? 'blue' : (gz % 2 === 0 ? 'red' : 'blue'));
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('roller', 0, -12);
+    showCallout('SECTOR 3: TURBINE ARENA', 'DODGE THE SPINNING PLASMA TURBINE!');
+  } else if (lvl === 4) {
+    // Level 4: Chasm Gates (Cyber-Raptors & Stealth Interceptors)
+    for (let gz = -7; gz <= 4; gz++) {
+      addArenaTile(-3, gz, gz % 2 === 0 ? 'red' : 'blue');
+      addArenaTile(3, gz, gz % 2 === 0 ? 'red' : 'blue');
+      if (gz % 3 === 0 || gz >= 2) addArenaTile(0, gz, 'green');
+    }
+    [-2, -1, 1, 2].forEach(gx => { addArenaTile(gx, 0, 'blue'); addArenaTile(gx, -6, 'blue'); });
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('bird', -6, -4); spawnEnemy('interceptor', 5, -10);
+    showCallout('SECTOR 4: CHASM GATES', 'WATCH OUT FOR STEALTH CHROME INTERCEPTORS!');
+  } else if (lvl === 5) {
+    // Level 5: Geodesic Boulders
+    for (let gz = -7; gz <= 4; gz++) for (let gx = -3; gx <= 3; gx++) addArenaTile(gx, gz, (gx + gz) % 2 === 0 ? 'red' : 'blue');
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('geodesic', -4, -2); spawnEnemy('geodesic', 4, -10);
+    showCallout('SECTOR 5: GEODESIC BOULDERS', 'FAST BIG BROTHER EYE • AVOID ARMORED MINES!');
+  } else {
+    // Level 6: Blue Fortress
+    for (let gz = -7; gz <= 4; gz++) for (let gx = -3; gx <= 3; gx++) addArenaTile(gx, gz, (Math.abs(gx) >= 2 || gz === -6) ? 'red' : 'blue');
+    addArenaTile(0, -8, 'green');
+    spawnEnemy('bird', -6, -6); spawnEnemy('interceptor', 6, -4); spawnEnemy('geodesic', 0, -8);
+    showCallout('SECTOR 6: BLUE FORTRESS', 'FINAL CITADEL • DESTROY BIG BROTHER!');
+  }
+
+  addArenaTile(0, summitZ, 'gold');
+
+  // Count Reds
+  STATE.redsLeft = 0;
+  arena.tiles.forEach(t => { if (t.type === 'red') STATE.redsLeft++; });
+
+  // Big Brother Eye & Force Field
+  arena.eyePos.set(0, 5.4, (summitZ - 2.4) * TILE_SIZE);
+  arena.eye = createDualBigBrotherEye();
+  arena.eye.position.copy(arena.eyePos);
+  worldGroup.add(arena.eye);
+
+  arena.shield = createDualShield();
+  arena.shield.position.copy(arena.eyePos);
+  worldGroup.add(arena.shield);
+  eyeLight.position.copy(arena.eyePos).add(new THREE.Vector3(0, 0, 3));
+
+  // Spawn Player
+  arena.player = createDualRobot();
+  arena.px = 0; arena.py = 0; arena.pz = 6 * TILE_SIZE;
+  arena.vx = 0; arena.vy = 0; arena.vz = 0;
+  arena.facing = Math.PI; arena.visualYaw = 0; arena.turnLean = 0;
+  arena.walkPhase = 0; arena.walkBlend = 0; arena.lastStepIdx = 0;
+  arena.landSquash = 0; arena.recoil = 0; arena.wasJumping = false;
+  arena.jumping = false; arena.invuln = 1.5;
+  arena.player.position.set(arena.px, arena.py, arena.pz);
+  worldGroup.add(arena.player);
+
+  document.getElementById('hud').classList.add('visible');
+  document.getElementById('eye-status').classList.add('visible');
+  document.getElementById('doodle-bar').classList.remove('visible');
+  updateHUD();
+}
+
+function spawnEnemy(type, x, z) {
+  const node = createDualEnemy(type);
+  node.position.set(x, type === 'roller' ? 1.15 : (type === 'geodesic' ? 1.1 : 2.3), z);
+  worldGroup.add(node);
+  arena.enemies.push({
+    type, node, baseX: x, baseZ: z, phase: Math.random() * 6.28,
+    dir: 1, vx: (Math.random() < 0.5 ? 1 : -1) * 4.8, vz: 3.8, hp: type === 'roller' || type === 'geodesic' ? 99 : 1
+  });
+}
+
+function updateEye(dt) {
+  STATE.eyeTimer -= dt;
+  if (STATE.eyeTimer <= 0) {
+    if (STATE.eyeState === 'closed') {
+      STATE.eyeState = 'opening'; STATE.eyeTimer = 1.15; sfx.eyeWarn();
+    } else if (STATE.eyeState === 'opening') {
+      STATE.eyeState = 'red'; STATE.eyeTimer = 2.3;
+    } else {
+      STATE.eyeState = 'closed'; STATE.eyeTimer = arena.eyeCycle;
+    }
+  }
+  const el = document.getElementById('eye-status');
+  el.className = `visible ${STATE.eyeState}`;
+  el.textContent =
+    STATE.eyeState === 'red' ? 'RED EYE — NO JUMPING!' :
+    STATE.eyeState === 'opening' ? 'EYE OPENING — PREPARE TO LAND!' :
+    'EYE CLOSED — SAFE';
+
+  if (arena.eye) {
+    const e = arena.eye.userData.eye;
+    e.ring1.rotation.z += dt * (STATE.eyeState === 'red' ? 2.4 : 0.6);
+    e.ring2.rotation.x += dt * (STATE.eyeState === 'red' ? 1.8 : 0.4);
+    e.ring3.rotation.y += dt * 0.9;
+    e.irisMat.uniforms.uTime.value += dt;
+
+    const col = STATE.eyeState === 'red' ? 0xff2238 : STATE.eyeState === 'opening' ? 0xffaa00 : 0x00ff77;
+    e.irisMat.uniforms.uColor.value.setHex(col);
+    e.cIris.material = STATE.eyeState === 'red' ? MAT_1984.red : STATE.eyeState === 'opening' ? MAT_1984.orange : MAT_1984.green;
+
+    // Physical shutter eyelids snap open when scanning/red, close when safe
+    const targetY = STATE.eyeState === 'closed' ? 0.55 : (STATE.eyeState === 'opening' ? 1.15 : 1.55);
+    e.shutters.forEach(b => { b.position.y = THREE.MathUtils.lerp(b.position.y, targetY, dt * 8); });
+
+    // Volumetric spotlight cone: smoothly sweeps & locks onto the player's horizontal position
+    e.coneMat.uniforms.uTime.value += dt;
+    e.coneMat.uniforms.uColor.value.setHex(col);
+    const targetOpacity = (STATE.era === 'aaa' && STATE.eyeState !== 'closed') ? (STATE.eyeState === 'red' ? 0.44 : 0.2) : 0.0;
+    e.coneMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(e.coneMat.uniforms.uOpacity.value, targetOpacity, dt * 7);
+    const dx = arena.px - arena.eyePos.x;
+    const dz = Math.max(4, arena.pz - arena.eyePos.z);
+    const aimYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.45, 0.45);
+    e.conePivot.rotation.y = THREE.MathUtils.lerp(e.conePivot.rotation.y, aimYaw, dt * (STATE.eyeState === 'red' ? 5.5 : 2.0));
+
+    eyeLight.color.setHex(col);
+    eyeLight.intensity = STATE.era === 'aaa' ? (STATE.eyeState === 'red' ? 24 : 8) : 0;
+  }
+  if (arena.shield) { arena.shield.rotation.y += dt * 0.8; arena.shield.rotation.x += dt * 0.35; }
+}
+
+function triggerEyeZap() {
+  if (STATE.mode !== 'arena') return;
+  spawnBeam(arena.eyePos, new THREE.Vector3(arena.px, arena.py + 1.2, arena.pz), 0xff2238, 0.5, 0.26);
+  spawnBeam(arena.eyePos, new THREE.Vector3(arena.px, arena.py + 1.2, arena.pz), 0xffffff, 0.35, 0.1);
+  STATE.shake = 0.85;
+  STATE.aberrationPulse = 0.018;
+  killPlayer('RED EYE VIOLATION — NO JUMPING!');
+}
+
+function killPlayer(reason) {
+  if (arena.invuln > 0 || STATE.levelClearing) return;
+  sfx.eyeZap();
+  spawnExplosion(new THREE.Vector3(arena.px, arena.py + 1, arena.pz), 0x00f0ff, 30, 15);
+  STATE.lives--;
+  STATE.shake = 0.7;
+  showCallout(reason, STATE.lives > 0 ? 'RESPAWNING IN LAUNCH BAY...' : 'NO LIVES REMAINING', 2.2);
+  if (STATE.lives <= 0) setTimeout(() => openGameOver(), 1100);
+  else {
+    arena.px = 0; arena.py = 0; arena.pz = 6 * TILE_SIZE;
+    arena.vx = 0; arena.vy = 0; arena.vz = 0; arena.jumping = false; arena.invuln = 2.2;
+  }
+  updateHUD();
+}
+
+function fireArenaBolt() {
+  if (arena.shootCd > 0 || STATE.levelClearing) return;
+  arena.shootCd = 0.2;
+  arena.recoil = 1.0;
+  sfx.fire();
+  const dir = new THREE.Vector3(Math.sin(arena.facing), 0, Math.cos(arena.facing)).normalize();
+  const start = new THREE.Vector3(arena.px, arena.py + 1.25, arena.pz);
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, 1.2, 8).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+  );
+  mesh.position.copy(start);
+  mesh.lookAt(start.clone().add(dir));
+  worldGroup.add(mesh);
+  arena.bullets.push({ mesh, vel: dir.multiplyScalar(32), life: 1.2 });
+}
+
+function obliterateEye() {
+  if (STATE.levelClearing) return;
+  STATE.levelClearing = true;
+  sfx.bonus(); sfx.explosion();
+  STATE.shake = 1.0; STATE.aberrationPulse = 0.02;
+  addScore(1500);
+  spawnExplosion(arena.eyePos, 0xff2238, 55, 20);
+  spawnExplosion(arena.eyePos, 0x00f0ff, 35, 16);
+  if (arena.eye) arena.eye.visible = false;
+  showCallout('BIG BROTHER OBLITERATED!', 'LAUNCHING INTO 3D SPACE TUNNEL...', 2.2);
+  setTimeout(() => startSpaceStage(STATE.level % 2 === 0), 2100);
+}
+
+function updateArena(dt) {
+  if (STATE.paused) return;
+  updateEye(dt);
+  if (arena.invuln > 0) arena.invuln -= dt;
+  if (arena.shootCd > 0) arena.shootCd -= dt;
+
+  const move = getMoveVector();
+  if (!STATE.levelClearing) {
+    if (move.lengthSq() > 0.01) {
+      arena.vx = move.x * 10.2; arena.vz = move.y * 10.2;
+      arena.facing = Math.atan2(arena.vx, arena.vz);
+    } else {
+      arena.vx *= 0.78; arena.vz *= 0.78;
+    }
+
+    if (!arena.jumping) arena.coyote = 0.12;
+    else arena.coyote = Math.max(0, arena.coyote - dt);
+
+    if (consumeJump() && arena.coyote > 0) {
+      if (STATE.eyeState === 'red') { triggerEyeZap(); return; }
+      arena.vy = 11.8; arena.jumping = true; arena.coyote = 0;
+      sfx.jump();
+    }
+    if (input.fire) fireArenaBolt();
+
+    arena.px += arena.vx * dt;
+    arena.pz += arena.vz * dt;
+    arena.vy -= 27 * dt;
+    arena.py += arena.vy * dt;
+
+    const gx = Math.round(arena.px / TILE_SIZE);
+    const gz = Math.round(arena.pz / TILE_SIZE);
+    const tile = arena.tiles.get(tileKey(gx, gz));
+
+    // Level 2 Land Builder: jumping over void constructs blue bridge tiles!
+    if (arena.landBuilder && arena.jumping && !tile && gz >= -8 && gz <= 4 && Math.abs(gx) <= 4) {
+      addArenaTile(gx, gz, 'blue');
+      spawnShockwave(new THREE.Vector3(gx * TILE_SIZE, 0, gz * TILE_SIZE), 0x00f0ff);
+      sfx.tileFlip();
+    }
+
+    if (arena.py <= 0) {
+      if (tile) {
+        if (arena.wasJumping) {
+          arena.landSquash = 1.0;
+          sfx.footstep(true);
+          spawnExplosion(new THREE.Vector3(arena.px, 0.08, arena.pz), 0x66e8ff, 6, 4.5);
+        }
+        arena.py = 0; arena.vy = 0; arena.jumping = false; arena.wasJumping = false;
+        if (tile.type === 'red') {
+          tile.type = 'blue';
+          tile.node.userData.tileMeshes.aaaTop.material = MAT_AAA.tileBlue;
+          tile.node.userData.tileMeshes.classicMesh.material = MAT_1984.blue;
+          STATE.redsLeft = Math.max(0, STATE.redsLeft - 1);
+          addScore(100);
+          sfx.tileFlip();
+          spawnShockwave(new THREE.Vector3(arena.px, 0, arena.pz), 0x00f0ff);
+          spawnBeam(new THREE.Vector3(arena.px, 1.2, arena.pz), arena.eyePos, 0x00f0ff, 0.25, 0.1);
+          if (STATE.redsLeft === 0 && !STATE.shieldBroken) {
+            STATE.shieldBroken = true;
+            sfx.explosion();
+            spawnExplosion(arena.eyePos, 0x00f0ff, 40, 16);
+            if (arena.shield) { worldGroup.remove(arena.shield); arena.shield = null; }
+            showCallout('FORCE FIELD SHATTERED!', 'SHOOT OR LEAP INTO BIG BROTHER!', 3.0);
+          }
+          updateHUD();
+        }
+        if (gz === -9 && STATE.shieldBroken && STATE.eyeState !== 'red') obliterateEye();
+      } else if (arena.py < -7.5) {
+        killPlayer('FELL INTO DEEP SPACE!');
+      }
+    } else {
+      arena.wasJumping = true;
+    }
+
+    if (arena.transporter) {
+      arena.transporter.rotation.y += dt * 2.5;
+      if (Math.hypot(arena.px - arena.transporter.position.x, arena.pz - arena.transporter.position.z) < 1.8) openWarpModal();
+    }
+  } else {
+    arena.py += dt * 10; arena.player.rotation.x += dt * 8;
+  }
+
+  // Animate Realistic Grounded Bipedal Robot Gait, Turning Mass & Footstep Sync
+  if (arena.player) {
+    arena.idleTime += dt;
+    arena.landSquash = Math.max(0, arena.landSquash - dt * 5.2);
+    arena.recoil = Math.max(0, arena.recoil - dt * 6.5);
+
+    const spd = Math.hypot(arena.vx, arena.vz);
+    const targetBlend = (!arena.jumping && spd > 0.35) ? THREE.MathUtils.clamp(spd / 8.5, 0, 1) : 0;
+    arena.walkBlend = THREE.MathUtils.lerp(arena.walkBlend, targetBlend, dt * 10);
+
+    // Distance-driven walk phase so feet never skate on the deck
+    if (!arena.jumping && spd > 0.35) {
+      arena.walkPhase += spd * dt * 1.18;
+      const stepIdx = Math.floor((arena.walkPhase + Math.PI / 2) / Math.PI);
+      if (stepIdx !== arena.lastStepIdx) {
+        arena.lastStepIdx = stepIdx;
+        sfx.footstep(false);
+        if (STATE.era === 'aaa') {
+          const footSide = (stepIdx % 2 === 0 ? -0.24 : 0.24);
+          const fx = arena.px + Math.cos(arena.visualYaw) * footSide;
+          const fz = arena.pz - Math.sin(arena.visualYaw) * footSide;
+          spawnExplosion(new THREE.Vector3(fx, 0.05, fz), 0x00f0ff, 3, 2.5);
+        }
+      }
+    }
+
+    // Smooth shortest-angle yaw interpolation (local -Z faces forward -> arena.facing + PI)
+    const targetYaw = arena.facing + Math.PI;
+    let deltaYaw = ((targetYaw - arena.visualYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    arena.visualYaw += deltaYaw * Math.min(1, dt * 14);
+    arena.turnLean = THREE.MathUtils.lerp(arena.turnLean, THREE.MathUtils.clamp(deltaYaw, -1, 1) * arena.walkBlend, dt * 10);
+
+    arena.player.position.set(arena.px, arena.py, arena.pz);
+    arena.player.rotation.y = arena.visualYaw;
+    arena.player.visible = arena.invuln <= 0 || Math.floor(arena.invuln * 14) % 2 === 0;
+
+    animateRobotPose(arena.player, dt, {
+      walkPhase: arena.walkPhase,
+      walkBlend: arena.walkBlend,
+      jumping: arena.jumping,
+      vy: arena.vy,
+      landSquash: arena.landSquash,
+      recoil: arena.recoil,
+      turnLean: arena.turnLean,
+      idleTime: arena.idleTime
+    });
+  }
+
+  // Update Bullets
+  for (let i = arena.bullets.length - 1; i >= 0; i--) {
+    const b = arena.bullets[i];
+    b.mesh.position.addScaledVector(b.vel, dt);
+    b.life -= dt;
+    let hit = false;
+    if (STATE.shieldBroken && b.mesh.position.distanceTo(arena.eyePos) < 3.6) {
+      hit = true; obliterateEye();
+    }
+    for (let j = arena.enemies.length - 1; j >= 0 && !hit; j--) {
+      const e = arena.enemies[j];
+      if (b.mesh.position.distanceTo(e.node.position) < 1.7) {
+        hit = true;
+        if (e.hp < 50) {
+          sfx.explosion();
+          spawnExplosion(e.node.position, 0xffaa00, 20, 12);
+          worldGroup.remove(e.node); arena.enemies.splice(j, 1); addScore(350);
+        }
+      }
+    }
+    if (hit || b.life <= 0) { worldGroup.remove(b.mesh); arena.bullets.splice(i, 1); }
+  }
+
+  // Update Enemies
+  for (const e of arena.enemies) {
+    if (e.type === 'bird' || e.type === 'interceptor') {
+      e.phase += dt * (e.type === 'interceptor' ? 2.8 : 2.0);
+      e.node.position.x = e.baseX + Math.sin(e.phase) * 5.8;
+      e.node.position.z = e.baseZ + Math.cos(e.phase * 0.75) * 4.8;
+      e.node.position.y = 1.6 + Math.sin(e.phase * 3) * 0.65;
+      e.node.rotation.y = Math.atan2(Math.cos(e.phase), -Math.sin(e.phase * 0.75));
+    } else if (e.type === 'roller') {
+      e.node.position.z += e.dir * 7.2 * dt;
+      e.node.rotation.x += e.dir * dt * 4.8;
+      if (e.node.position.z > 7 || e.node.position.z < -13) e.dir *= -1;
+    } else if (e.type === 'geodesic') {
+      e.node.position.x += e.vx * dt; e.node.position.z += e.vz * dt;
+      e.node.rotation.x += dt * 2.5; e.node.rotation.y += dt * 2.1;
+      if (Math.abs(e.node.position.x) > 6.5) e.vx *= -1;
+      if (e.node.position.z > 7 || e.node.position.z < -14) e.vz *= -1;
+    }
+    if (Math.hypot(arena.px - e.node.position.x, arena.pz - e.node.position.z) < 1.5 && Math.abs(arena.py - e.node.position.y) < 1.65) {
+      killPlayer('DESTROYED BY ENEMY!');
+    }
+  }
+
+  // Smooth Camera + Screen Shake
+  const preset = CAM_PRESETS[STATE.camIdx];
+  camera.fov = THREE.MathUtils.lerp(camera.fov, preset.fov, dt * 6);
+  camera.updateProjectionMatrix();
+  const targetCam = new THREE.Vector3(arena.px * 0.52, preset.y, arena.pz + preset.z);
+  camera.position.lerp(targetCam, dt * 5.5);
+  if (STATE.shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * STATE.shake;
+    camera.position.y += (Math.random() - 0.5) * STATE.shake;
+    STATE.shake = Math.max(0, STATE.shake - dt * 2.6);
+  }
+  camera.lookAt(arena.px * 0.35, 0.8, arena.pz - 5.5);
+}
+
+/* ============================================================================
+   10. 3D SPACE TUNNEL & COLOSSAL POLISHED-CHROME SPACE-FACE BOSS
+   ============================================================================ */
+const space = { ship: null, sx: 0, sy: 0, timer: 14, bossMode: false, boss: null, bossTurn: 0, spikeCd: 1.2, hoops: [], objs: [], bolts: [], shootCd: 0 };
+
+function createDualSpaceBoss() {
+  // AAA: Colossal Polished-Chrome Cyber-Deity Face
+  const aaa = new THREE.Group();
+  const brow = new THREE.Mesh(new RoundedBoxGeometry(7.2, 2.2, 3.2, 3, 0.25), MAT_AAA.chrome); brow.position.set(0, 2.4, 0);
+  const cheekL = new THREE.Mesh(new RoundedBoxGeometry(2.6, 4.0, 2.8, 3, 0.2), MAT_AAA.titanium); cheekL.position.set(-2.3, -0.4, 0.2);
+  const cheekR = cheekL.clone(); cheekR.position.x = 2.3;
+  const jaw = new THREE.Mesh(new RoundedBoxGeometry(4.4, 2.1, 2.6, 3, 0.2), MAT_AAA.chrome); jaw.position.set(0, -3.1, 0.3);
+  const eyeL = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.65, 0.6, 2, 0.08), MAT_AAA.redGlow); eyeL.position.set(-1.6, 1.0, 1.5);
+  const eyeR = eyeL.clone(); eyeR.position.x = 1.6;
+  const mouth = new THREE.Mesh(new RoundedBoxGeometry(2.6, 0.48, 0.5, 2, 0.06), MAT_AAA.cyanGlow); mouth.position.set(0, -2.0, 1.6);
+  aaa.add(brow, cheekL, cheekR, jaw, eyeL, eyeR, mouth);
+
+  // 1984 Classic: Flat-Shaded Low-Poly Floating Head
+  const classic = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 1), MAT_1984.cyan); head.scale.set(0.9, 1.25, 0.85);
+  const ceL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 0.6), MAT_1984.red); ceL.position.set(-1.3, 1.0, 3.2);
+  const ceR = ceL.clone(); ceR.position.x = 1.3;
+  const cM = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.6), MAT_1984.yellow); cM.position.set(0, -1.4, 3.3);
+  classic.add(head, ceL, ceR, cM);
+
+  return registerDualNode(aaa, classic);
+}
+
+function startSpaceStage(bossMode = false) {
+  clearWorld();
+  STATE.mode = 'space';
+  space.sx = 0; space.sy = 0; space.timer = 14; space.bossMode = bossMode;
+  space.hoops = []; space.objs = []; space.bolts = []; space.bossTurn = 0; space.boss = null;
+
+  space.ship = createDualRobot();
+  space.ship.rotation.x = -Math.PI / 2.2;
+  worldGroup.add(space.ship);
+
+  // Hyper-warp corridor arches
+  for (let i = 0; i < 10; i++) {
+    const aHoop = new THREE.Mesh(new THREE.TorusGeometry(13, 0.25, 8, 32), MAT_AAA.chrome);
+    const cHoop = new THREE.Mesh(new THREE.TorusGeometry(13, 0.2, 4, 8), MAT_1984.blue);
+    const h = registerDualNode(aHoop, cHoop);
+    h.position.z = -i * 10;
+    worldGroup.add(h);
+    space.hoops.push(h);
+  }
+
+  if (bossMode) {
+    space.boss = createDualSpaceBoss();
+    space.boss.position.set(0, 0, -26);
+    worldGroup.add(space.boss);
+    showCallout('SPACE-FACE BOSS!', 'SHOOT THE CYBER-DEITY & BLAST INCOMING SPIKES!', 3.2);
+  } else {
+    showCallout('3D SPACE TUNNEL', 'BLAST MIRROR-CHROME TETRAS • DODGE METEORS!', 2.8);
+  }
+  camera.position.set(0, 2.2, 11);
+  camera.lookAt(0, 0, -20);
+  document.getElementById('hud').classList.add('visible');
+  document.getElementById('eye-status').classList.remove('visible');
+  document.getElementById('doodle-bar').classList.remove('visible');
+  document.getElementById('hud-level').textContent = bossMode ? 'BOSS' : 'SPACE';
+}
+
+function updateSpace(dt) {
+  if (STATE.paused) return;
+  space.timer -= dt;
+  if (space.shootCd > 0) space.shootCd -= dt;
+
+  const move = getMoveVector();
+  space.sx = THREE.MathUtils.clamp(space.sx + move.x * 14 * dt, -8.5, 8.5);
+  space.sy = THREE.MathUtils.clamp(space.sy - move.y * 11 * dt, -5.5, 5.5);
+  space.ship.position.set(space.sx, space.sy, 2);
+  space.ship.rotation.z = -move.x * 0.45;
+
+  space.hoops.forEach(h => {
+    h.position.z += 38 * dt;
+    if (h.position.z > 12) h.position.z -= 100;
+  });
+
+  if ((input.fire || input.jump) && space.shootCd <= 0) {
+    space.shootCd = 0.15; sfx.fire();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 2.5), new THREE.MeshBasicMaterial({ color: 0x00f0ff }));
+    m.position.set(space.sx, space.sy, 0.5);
+    worldGroup.add(m); space.bolts.push({ mesh: m, life: 1.4 });
+  }
+
+  if (space.bossMode && space.boss) {
+    if (space.bossTurn > 0) {
+      space.bossTurn -= dt;
+      space.boss.rotation.y = THREE.MathUtils.lerp(space.boss.rotation.y, Math.PI, dt * 6);
+    } else {
+      space.boss.rotation.y = THREE.MathUtils.lerp(space.boss.rotation.y, 0, dt * 4);
+      space.spikeCd -= dt;
+      if (space.spikeCd <= 0) {
+        space.spikeCd = 0.85;
+        const aS = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 8).rotateX(Math.PI / 2), MAT_AAA.redGlow);
+        const cS = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8, 4).rotateX(Math.PI / 2), MAT_1984.red);
+        const sp = registerDualNode(aS, cS);
+        sp.position.set((Math.random() - 0.5) * 11, (Math.random() - 0.5) * 7, -24);
+        worldGroup.add(sp); space.objs.push({ type: 'spike', node: sp, speed: 26 });
+      }
+    }
+  } else if (Math.random() < dt * 2.8 && space.timer > 2) {
+    const aT = new THREE.Mesh(new THREE.TetrahedronGeometry(1.15), MAT_AAA.chrome);
+    const cT = new THREE.Mesh(new THREE.TetrahedronGeometry(1.15), MAT_1984.yellow);
+    const t = registerDualNode(aT, cT);
+    t.position.set((Math.random() - 0.5) * 15, (Math.random() - 0.5) * 9, -58);
+    worldGroup.add(t); space.objs.push({ type: 'tetra', node: t, speed: 30 });
+  }
+
+  for (let i = space.bolts.length - 1; i >= 0; i--) {
+    const b = space.bolts[i]; b.mesh.position.z -= 58 * dt; b.life -= dt;
+    let hit = false;
+    if (space.bossMode && space.boss && b.mesh.position.distanceTo(space.boss.position) < 4.6) {
+      hit = true; space.bossTurn = 1.8; addScore(200); sfx.tileFlip();
+    }
+    for (let j = space.objs.length - 1; j >= 0 && !hit; j--) {
+      const o = space.objs[j];
+      if (b.mesh.position.distanceTo(o.node.position) < 2.0) {
+        hit = true; sfx.explosion(); spawnExplosion(o.node.position, 0x00f0ff, 14, 12);
+        worldGroup.remove(o.node); space.objs.splice(j, 1); addScore(250);
+      }
+    }
+    if (hit || b.life <= 0) { worldGroup.remove(b.mesh); space.bolts.splice(i, 1); }
+  }
+
+  for (let i = space.objs.length - 1; i >= 0; i--) {
+    const o = space.objs[i];
+    o.node.position.z += o.speed * dt;
+    o.node.rotation.x += dt * 3; o.node.rotation.y += dt * 2.5;
+    if (o.node.position.distanceTo(space.ship.position) < 1.8) {
+      sfx.explosion(); STATE.shake = 0.6;
+      spawnExplosion(space.ship.position, 0xff2238, 18, 12);
+      worldGroup.remove(o.node); space.objs.splice(i, 1);
+    } else if (o.node.position.z > 10) {
+      worldGroup.remove(o.node); space.objs.splice(i, 1);
+    }
+  }
+  if (space.timer <= 0) startArenaLevel((STATE.level % 6) + 1);
+}
+
+/* ============================================================================
+   11. DOODLE CITY ("THE UNGAME") — ZERO-G CHROME STUDIO vs 1984 PAINT TOY
+   ============================================================================ */
+const doodle = { idx: 0, cursor: null, trails: [], paint: true, spin: true, px: 0, py: 0, cd: 0 };
+const DOODLE_NAMES = ['ROBOT #1984', 'DYSON EYE', 'CHROME TORUS REACTOR', 'SPACE COLOSSUS', 'STAR CLUSTER', 'GEODESIC CORE'];
+
+function createDoodleArtifact(idx) {
+  if (idx === 0) return createDualRobot();
+  if (idx === 1) { const e = createDualBigBrotherEye(); e.scale.setScalar(0.65); return e; }
+  if (idx === 2) {
+    return registerDualNode(
+      new THREE.Mesh(new THREE.TorusKnotGeometry(1.3, 0.38, 64, 12), MAT_AAA.chrome),
+      new THREE.Mesh(new THREE.TorusKnotGeometry(1.3, 0.38, 24, 5), MAT_1984.yellow)
+    );
+  }
+  if (idx === 3) { const b = createDualSpaceBoss(); b.scale.setScalar(0.45); return b; }
+  if (idx === 4) {
+    return registerDualNode(
+      new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), MAT_AAA.cyanGlow),
+      new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), MAT_1984.magenta)
+    );
+  }
+  return createDualEnemy('geodesic');
+}
+
+function startDoodleCity() {
+  clearWorld();
+  STATE.mode = 'doodle';
+  STATE.doodleTimer = 180;
+  doodle.trails = []; doodle.px = 0; doodle.py = 0;
+  setDoodleArtifact(0);
+  camera.position.set(0, 0, 15); camera.lookAt(0, 0, 0);
+  document.getElementById('hud').classList.add('visible');
+  document.getElementById('eye-status').classList.remove('visible');
+  document.getElementById('doodle-bar').classList.add('visible');
+  document.getElementById('hud-level').textContent = 'DOODLE';
+  showCallout('DOODLE CITY — THE UNGAME', 'MOVE TO SCULPT 3D TRAILS • SPACE = NEXT ARTIFACT', 3.0);
+}
+
+function setDoodleArtifact(idx) {
+  doodle.idx = (idx + DOODLE_NAMES.length) % DOODLE_NAMES.length;
+  if (doodle.cursor) worldGroup.remove(doodle.cursor);
+  doodle.cursor = createDoodleArtifact(doodle.idx);
+  doodle.cursor.position.set(doodle.px, doodle.py, 0);
+  worldGroup.add(doodle.cursor);
+  document.getElementById('dc-name').textContent = `ARTIFACT: ${DOODLE_NAMES[doodle.idx]}`;
+  sfx.tileFlip();
+}
+
+function updateDoodle(dt) {
+  STATE.doodleTimer = Math.max(0, STATE.doodleTimer - dt);
+  const m = Math.floor(STATE.doodleTimer / 60), s = Math.floor(STATE.doodleTimer % 60);
+  document.getElementById('dc-timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
+  const mv = getMoveVector();
+  doodle.px = THREE.MathUtils.clamp(doodle.px + mv.x * 11 * dt, -10.5, 10.5);
+  doodle.py = THREE.MathUtils.clamp(doodle.py - mv.y * 8 * dt, -6.2, 6.2);
+  if (doodle.cursor) {
+    doodle.cursor.position.set(doodle.px, doodle.py, 0);
+    if (doodle.spin) { doodle.cursor.rotation.x += dt * 1.3; doodle.cursor.rotation.y += dt * 1.8; }
+    doodle.cd -= dt;
+    if (doodle.paint && doodle.cd <= 0 && mv.lengthSq() > 0.01) {
+      doodle.cd = 0.09;
+      const clone = doodle.cursor.clone();
+      // Keep dual visibility synced on cloned trail
+      const a = clone.children[0], c = clone.children[1];
+      if (a && c) dualNodes.push({ aaa: a, classic: c });
+      worldGroup.add(clone);
+      doodle.trails.push(clone);
+      if (doodle.trails.length > 90) worldGroup.remove(doodle.trails.shift());
+    }
+  }
+  if (STATE.doodleTimer <= 0) returnToTitle();
+}
+
+/* ============================================================================
+   12. INPUT, HUD, TELEMETRY & MAIN LOOP
+   ============================================================================ */
+const keys = {};
+const input = { fire: false, jump: false, jumpQueued: false, touchX: 0, touchY: 0 };
+
+function getMoveVector() {
+  let x = input.touchX, y = input.touchY;
+  if (keys['ArrowLeft'] || keys['KeyA']) x -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) x += 1;
+  if (keys['ArrowUp'] || keys['KeyW']) y -= 1;
+  if (keys['ArrowDown'] || keys['KeyS']) y += 1;
+  const v = new THREE.Vector2(x, y);
+  return v.length() > 1 ? v.normalize() : v;
+}
+function consumeJump() { if (input.jumpQueued) { input.jumpQueued = false; return true; } return false; }
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  keys[e.code] = true;
+  if (e.code === 'Space') {
+    e.preventDefault(); input.jump = true; input.jumpQueued = true;
+    if (STATE.mode === 'doodle') setDoodleArtifact(doodle.idx + 1);
+  }
+  if (e.code === 'KeyF' || e.code === 'KeyJ') input.fire = true;
+  if (e.code === 'KeyM') setEra(STATE.era === 'aaa' ? 'classic' : 'aaa', true);
+  if (e.code === 'KeyC' || e.code === 'KeyV') cycleCam();
+  if (e.code === 'KeyT') document.getElementById('telemetry-drawer').classList.toggle('open');
+  if (e.code === 'KeyX') toggleMute();
+  if (e.code === 'KeyP') STATE.paused = !STATE.paused;
+  if (e.code === 'Escape' && STATE.mode !== 'title') returnToTitle();
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'Space') input.jump = false;
+  if (e.code === 'KeyF' || e.code === 'KeyJ') input.fire = false;
+});
+renderer.domElement.addEventListener('pointerdown', () => {
+  sfx.init();
+  if (STATE.mode === 'arena') fireArenaBolt();
+  if (STATE.mode === 'space') input.fire = true;
+});
+window.addEventListener('pointerup', () => { input.fire = false; });
+
+// Touch Joystick
+const joyZone = document.getElementById('joy-zone'), joyKnob = document.getElementById('joy-knob');
+let joyOn = false;
+function updJoy(e) {
+  const r = joyZone.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+  const d = Math.min(44, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
+  joyKnob.style.transform = `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px)`;
+  input.touchX = (Math.cos(a) * d) / 44; input.touchY = (Math.sin(a) * d) / 44;
+}
+joyZone.addEventListener('pointerdown', (e) => { joyOn = true; updJoy(e); });
+window.addEventListener('pointermove', (e) => { if (joyOn) updJoy(e); });
+window.addEventListener('pointerup', () => { joyOn = false; joyKnob.style.transform = ''; input.touchX = input.touchY = 0; });
+document.getElementById('t-jump').addEventListener('pointerdown', () => {
+  input.jumpQueued = true; if (STATE.mode === 'doodle') setDoodleArtifact(doodle.idx + 1);
+});
+document.getElementById('t-fire').addEventListener('pointerdown', () => { input.fire = true; if (STATE.mode === 'arena') fireArenaBolt(); });
+document.getElementById('t-fire').addEventListener('pointerup', () => { input.fire = false; });
+if ('ontouchstart' in window) document.getElementById('touch-ui').classList.add('visible');
+
+let calloutTo = null;
+function showCallout(main, sub = '', dur = 2.6) {
+  document.getElementById('callout-main').textContent = main;
+  document.getElementById('callout-sub').textContent = sub;
+  const el = document.getElementById('callout'); el.classList.add('show');
+  clearTimeout(calloutTo); calloutTo = setTimeout(() => el.classList.remove('show'), dur * 1000);
+}
+function addScore(pts) {
+  STATE.score += pts * CAM_PRESETS[STATE.camIdx].mult;
+  if (STATE.score > STATE.bestScore) {
+    STATE.bestScore = STATE.score; localStorage.setItem('irobot_best', String(STATE.bestScore));
+  }
+  if (STATE.score >= STATE.nextBonusLife) {
+    STATE.lives++; STATE.nextBonusLife += 20000; sfx.bonus();
+    showCallout('EXTRA LIFE AWARDED!', '+1 ROBOT', 2.0);
+  }
+  updateHUD();
+}
+function updateHUD() {
+  document.getElementById('hud-score').textContent = String(STATE.score).padStart(6, '0');
+  document.getElementById('hud-best').textContent = String(STATE.bestScore).padStart(6, '0');
+  if (STATE.mode === 'arena') document.getElementById('hud-level').textContent = `LVL ${STATE.level}`;
+  document.getElementById('hud-reds').textContent = String(STATE.redsLeft).padStart(2, '0');
+  document.getElementById('hud-mult').textContent = CAM_PRESETS[STATE.camIdx].label;
+  document.getElementById('hud-lives').textContent = String(STATE.lives);
+}
+function cycleCam() {
+  STATE.camIdx = (STATE.camIdx + 1) % CAM_PRESETS.length;
+  document.getElementById('btn-cam').textContent = `CAM ${CAM_PRESETS[STATE.camIdx].label} [C]`;
+  updateHUD(); sfx.tileFlip();
+}
+function toggleMute() {
+  sfx.muted = !sfx.muted;
+  document.getElementById('btn-mute').textContent = sfx.muted ? 'SFX OFF' : 'SFX ON';
+  sfx.syncPad();
+}
+function clearWorld() {
+  while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+  dualNodes.length = 0; particles.length = 0; shockwaves.length = 0; beams.length = 0;
+}
+function returnToTitle() {
+  STATE.mode = 'title'; STATE.paused = false;
+  document.getElementById('title-screen').classList.remove('hidden');
+  document.getElementById('hud').classList.remove('visible');
+  document.getElementById('eye-status').classList.remove('visible');
+  document.getElementById('doodle-bar').classList.remove('visible');
+  document.getElementById('go-modal').classList.remove('open');
+  document.getElementById('warp-modal').classList.remove('open');
+  buildTitleScene();
+}
+function openWarpModal() {
+  STATE.paused = true;
+  const g = document.getElementById('warp-grid'); g.innerHTML = '';
+  for (let i = 1; i <= 6; i++) {
+    const b = document.createElement('button'); b.className = 'warp-btn'; b.textContent = `SECTOR ${i}`;
+    b.onclick = () => {
+      document.getElementById('warp-modal').classList.remove('open');
+      STATE.paused = false; addScore(2000); startArenaLevel(i);
+    };
+    g.appendChild(b);
+  }
+  document.getElementById('warp-modal').classList.add('open');
+}
+function openGameOver() {
+  STATE.paused = true;
+  document.getElementById('go-score').textContent = `FINAL SCORE: ${String(STATE.score).padStart(6, '0')}`;
+  const board = JSON.parse(localStorage.getItem('irobot_board') || '[{"n":"ATR","s":25000},{"n":"DVT","s":18400},{"n":"ROB","s":12000}]');
+  document.getElementById('go-board').innerHTML = board.map((e, i) => `${i + 1}. ${e.n} .......... ${String(e.s).padStart(6, '0')}`).join('<br>');
+  document.getElementById('go-modal').classList.add('open');
+}
+function saveInitials() {
+  const n = (document.getElementById('go-initials').value || 'ATR').toUpperCase().slice(0, 3);
+  const b = JSON.parse(localStorage.getItem('irobot_board') || '[{"n":"ATR","s":25000},{"n":"DVT","s":18400},{"n":"ROB","s":12000}]');
+  b.push({ n, s: STATE.score }); b.sort((x, y) => y.s - x.s);
+  localStorage.setItem('irobot_board', JSON.stringify(b.slice(0, 5)));
+}
+
+// UI Button Bindings
+document.getElementById('cta-aaa').onclick = () => {
+  sfx.init(); setEra('aaa', false); STATE.score = 0; STATE.lives = 3;
+  document.getElementById('title-screen').classList.add('hidden'); startArenaLevel(1);
+};
+document.getElementById('cta-classic').onclick = () => {
+  sfx.init(); setEra('classic', false); STATE.score = 0; STATE.lives = 3;
+  document.getElementById('title-screen').classList.add('hidden'); startArenaLevel(1);
+};
+document.getElementById('cta-doodle').onclick = () => {
+  sfx.init(); document.getElementById('title-screen').classList.add('hidden'); startDoodleCity();
+};
+document.getElementById('era-pill-btn').onclick = () => setEra(STATE.era === 'aaa' ? 'classic' : 'aaa', true);
+document.getElementById('btn-cam').onclick = cycleCam;
+document.getElementById('btn-mute').onclick = toggleMute;
+document.getElementById('btn-tele').onclick = () => document.getElementById('telemetry-drawer').classList.toggle('open');
+document.getElementById('tele-close').onclick = () => document.getElementById('telemetry-drawer').classList.remove('open');
+document.getElementById('btn-menu').onclick = returnToTitle;
+document.getElementById('warp-cancel').onclick = () => { document.getElementById('warp-modal').classList.remove('open'); STATE.paused = false; arena.px += 2.5; };
+document.getElementById('go-retry').onclick = () => { saveInitials(); document.getElementById('go-modal').classList.remove('open'); STATE.paused = false; STATE.score = 0; STATE.lives = 3; startArenaLevel(1); };
+document.getElementById('go-menu').onclick = () => { saveInitials(); returnToTitle(); };
+
+document.getElementById('dc-next').onclick = () => setDoodleArtifact(doodle.idx + 1);
+document.getElementById('dc-paint').onclick = () => { doodle.paint = !doodle.paint; document.getElementById('dc-paint').classList.toggle('active', doodle.paint); };
+document.getElementById('dc-spin').onclick = () => { doodle.spin = !doodle.spin; document.getElementById('dc-spin').classList.toggle('active', doodle.spin); };
+document.getElementById('dc-clear').onclick = () => { doodle.trails.forEach(t => worldGroup.remove(t)); doodle.trails = []; };
+
+document.querySelectorAll('.tele-jbtn').forEach(btn => {
+  btn.onclick = () => {
+    sfx.init();
+    const j = btn.dataset.jump;
+    if (j === 'crt') { document.body.classList.toggle('crt-on'); return; }
+    if (j === 'touch') { document.getElementById('touch-ui').classList.toggle('visible'); return; }
+    if (j === 'zap') { triggerEyeZap(); return; }
+    document.getElementById('title-screen').classList.add('hidden');
+    document.getElementById('go-modal').classList.remove('open');
+    STATE.paused = false;
+    if (j.startsWith('lvl')) startArenaLevel(Number(j.slice(3)));
+    else if (j === 'space') startSpaceStage(false);
+    else if (j === 'boss') startSpaceStage(true);
+    else if (j === 'doodle') startDoodleCity();
+  };
+});
+
+document.getElementById('tele-webgpu').textContent = ('gpu' in navigator)
+  ? 'WebGPU Hardware Detected • WebGL2 Playables Active'
+  : 'WebGL2 Fallback Active (100% Compatible)';
+
+// Animation Loop
+let lastT = performance.now(), fpsF = 0, fpsA = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  // Animate AAA Deep Space Vista
+  if (STATE.era === 'aaa') {
+    nebulaMat.uniforms.uTime.value += dt;
+    planetMat.uniforms.uTime.value += dt;
+    planetRings.rotation.z += dt * 0.04;
+    dysonRing1.rotation.z += dt * 0.03;
+    dysonRing2.rotation.z -= dt * 0.02;
+    cosmicDust.rotation.y += dt * 0.015;
+  }
+
+  // Update shared FX
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.vel.y -= 18 * dt; p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.x += dt * 6; p.life -= dt;
+    if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
+  }
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const s = shockwaves[i]; s.life -= dt;
+    const k = 1 - s.life / s.maxLife;
+    s.mesh.scale.setScalar(1 + k * 5.2);
+    s.mesh.material.opacity = Math.max(0, 1 - k);
+    if (s.life <= 0) { worldGroup.remove(s.mesh); shockwaves.splice(i, 1); }
+  }
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const b = beams[i]; b.life -= dt;
+    b.mesh.material.opacity = Math.max(0, b.life / b.maxLife);
+    if (b.life <= 0) { worldGroup.remove(b.mesh); beams.splice(i, 1); }
+  }
+
+  if (STATE.mode === 'title') updateTitleScene(dt);
+  else if (STATE.mode === 'arena') updateArena(dt);
+  else if (STATE.mode === 'space') updateSpace(dt);
+  else if (STATE.mode === 'doodle') updateDoodle(dt);
+
+  if (STATE.era === 'aaa') {
+    STATE.aberrationPulse = Math.max(0, STATE.aberrationPulse - dt * 0.04);
+    cinematicPass.uniforms.uAberration.value = 0.0012 + STATE.aberrationPulse;
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+
+  fpsF++; fpsA += dt;
+  if (fpsA >= 0.5) {
+    const fps = Math.round(fpsF / fpsA);
+    document.getElementById('tele-fps').textContent = String(fps);
+    document.getElementById('tele-ms').textContent = `${(1000 / Math.max(1, fps)).toFixed(1)} ms`;
+    document.getElementById('tele-calls').textContent = String(renderer.info.render.calls);
+    document.getElementById('tele-tris').textContent = String(renderer.info.render.triangles);
+    fpsF = 0; fpsA = 0;
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+window.onload = () => {
+  buildTitleScene();
+  setEra('aaa', false);
+  requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>

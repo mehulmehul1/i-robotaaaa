@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+:root {
+  --ir-cyan: #06d8f5;
+  --ir-magenta: #ff2e93;
+  --ir-amber: #f59e0b;
+  --ir-yellow: #fde047;
+  --ir-green: #10e57a;
+  --ir-red: #f4283c;
+  --ir-surface: rgba(18, 21, 28, 0.88);
+  --ir-surface-solid: #14171f;
+  --ir-border: rgba(255, 255, 255, 0.11);
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d12;
+  color: #f4f6fb;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  touch-action: none;
+}
+
+body.era-classic {
+  background: #090a0e;
+  font-family: var(--font-mono);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 1984 Classic CRT Scanline + Vignette Overlay (zero blur filters) */
+.crt-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  background:
+    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.34) 50%),
+    radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.62) 100%);
+  background-size: 100% 4px, 100% 100%;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+body.era-classic.crt-on.view-fullscreen .crt-overlay {
+  opacity: 0.72;
+}
+
+/* Era Hot-Swap Scanline Wipe */
+.era-wipe {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(6, 216, 245, 0.68) 44%,
+    #ffffff 50%,
+    rgba(6, 216, 245, 0.68) 56%,
+    transparent 100%
+  );
+  transform: translateY(-110%);
+}
+
+.era-wipe.active {
+  animation: eraWipeAnim 0.42s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+
+@keyframes eraWipeAnim {
+  0% {
+    opacity: 0.95;
+    transform: translateY(-100%);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(110%);
+  }
+}
+
+/* Subtle Damage / Red-Eye Peripheral Vignette */
+.danger-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 54%, rgba(244, 40, 60, 0.46) 100%);
+  transition: opacity 0.18s ease;
+}
+
+.danger-vignette.active {
+  opacity: 1;
+}
+
+/* Subtle Classic Mode Sharp Corners (restrained, non-neon) */
+body.era-classic .hud-panel {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+body.era-classic .hud-action {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Accessible focus outlines */
+button:focus-visible,
+input:focus-visible {
+  outline: 1.5px solid rgba(255, 255, 255, 0.72);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .era-wipe.active {
+    animation: none;
+  }
+}
