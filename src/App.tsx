@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { Modals } from './components/Modals';
+import { StudioRail } from './components/StudioRail';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { IRobotEngine } from './game/engine';
@@ -66,6 +67,7 @@ export default function App() {
   const engineRef = useRef<IRobotEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -75,6 +77,8 @@ export default function App() {
       setHud(snapshot);
     });
     engineRef.current = engine;
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__irobotEngine = engine;
+    setEngineReady(true);
 
     const onKeyT = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
@@ -89,6 +93,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyT);
       engine.dispose();
       engineRef.current = null;
+      setEngineReady(false);
     };
   }, []);
 
@@ -103,6 +108,9 @@ export default function App() {
       <div className={`danger-vignette ${showDangerVignette ? 'active' : ''}`} aria-hidden="true" />
       <div className="crt-overlay" aria-hidden="true" />
       <div id="era-wipe" className="era-wipe" aria-hidden="true" />
+
+      {/* Translucent Studio Cabinet Rail */}
+      {engineReady && <StudioRail engineRef={engineRef} />}
 
       {/* Title Screen */}
       {hud.mode === 'title' && (

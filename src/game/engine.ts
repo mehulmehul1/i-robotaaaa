@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { DualAudioEngine } from './audio';
-import { CRT_ASPECT, IRobotCabinet } from './cabinet';
+import { STUDIO_CAM_PRESETS, STUDIO_CRT_ASPECT, StudioCabinet, type StudioCamPreset, type StudioCabinetState } from './studioCabinet';
 import {
   DOODLE_BOUNDS_X,
   DOODLE_BOUNDS_Y_MAX,
@@ -113,6 +113,13 @@ const _doodleHomeTarget = new THREE.Vector3(0, -1.2, 0);
 const _doodleFwd = new THREE.Vector3();
 const _doodleRight = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
+const _studioCamPos = new THREE.Vector3();
+const _studioCamTarget = new THREE.Vector3();
+
+export type StudioState = StudioCabinetState & {
+  orbit: boolean;
+  camPreset: StudioCamPreset | null;
+};
 
 function detectSoftwareGl(): boolean {
   try {
@@ -139,7 +146,7 @@ export class IRobotEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly orbitControls: OrbitControls;
-  private readonly cabinet: IRobotCabinet;
+  private readonly cabinet: StudioCabinet;
   private readonly cabinetControls: OrbitControls;
   private readonly crtTargetAaa: THREE.WebGLRenderTarget;
   private readonly crtTargetClassic: THREE.WebGLRenderTarget;
@@ -156,6 +163,8 @@ export class IRobotEngine {
   private cabinetDiveTarget = 0;
   private cabinetElapsed = 0;
   private cabinetSheetsLoaded: [boolean, boolean, boolean] = [false, false, false];
+  private studioCamPreset: StudioCamPreset | null = null;
+  private studioOrbit = false;
 
   private readonly textures: TextureBundle;
   private readonly mats: MaterialLibrary;
@@ -415,8 +424,8 @@ export class IRobotEngine {
       stencilBuffer: false,
     });
 
-    // Procedural 1984 Atari I, Robot upright arcade cabinet + moody corner room
-    this.cabinet = new IRobotCabinet(
+    // Translucent Studio Cabinet — acid-etched polycarbonate shell + live CRT bay
+    this.cabinet = new StudioCabinet(
       this.renderer,
       this.crtTargetAaa.texture,
       this.isSoftwareGl,
@@ -437,13 +446,15 @@ export class IRobotEngine {
     this.cabinetControls.enableZoom = true;
     this.cabinetControls.enableRotate = true;
     this.cabinetControls.minDistance = 0.38;
-    this.cabinetControls.maxDistance = 4.2;
-    this.cabinetControls.minPolarAngle = 0.20;
-    this.cabinetControls.maxPolarAngle = Math.PI * 0.49;
+    this.cabinetControls.maxDistance = 6.0;
+    this.cabinetControls.minPolarAngle = 0.12;
+    this.cabinetControls.maxPolarAngle = Math.PI * 0.495;
+    this.cabinetControls.autoRotateSpeed = 0.55;
     this.cabinetControls.target.copy(this.cabinet.homeTargetPos);
     this.cabinetControls.update();
     this.cabinetControls.addEventListener('start', () => {
       this.cabinetTransitioning = false;
+      this.studioCamPreset = null;
     });
 
     // Post-processing pipeline (GPU only; software WebGL renders direct for speed)
@@ -1076,6 +1087,13 @@ export class IRobotEngine {
   }
 
   private getDesiredCabinetPose(): { cam: THREE.Vector3; target: THREE.Vector3 } {
+    if (this.studioCamPreset) {
+      const preset = STUDIO_CAM_PRESETS[this.studioCamPreset];
+      return {
+        cam: _studioCamPos.set(preset.pos[0], preset.pos[1], preset.pos[2]),
+        target: _studioCamTarget.set(preset.target[0], preset.target[1], preset.target[2]),
+      };
+    }
     if (this.cabinetFraming === 'full') {
       return {
         cam: this.cabinet.fullCabinetCameraPos,
@@ -1093,6 +1111,9 @@ export class IRobotEngine {
 
   private setCabinetFraming(framing: CabinetFraming): void {
     this.cabinetFraming = framing;
+    this.studioCamPreset = null;
+    this.studioOrbit = false;
+    this.cabinetControls.autoRotate = false;
     const { cam, target } = this.getDesiredCabinetPose();
     if (this.isSoftwareGl) {
       this.cabinet.camera.position.copy(cam);
@@ -1108,6 +1129,7 @@ export class IRobotEngine {
     this.cameraView = this.cameraView === 'cabinet' ? 'fullscreen' : 'cabinet';
     this.cabinetDiveTarget = this.cameraView === 'fullscreen' ? 1 : 0;
     if (this.cameraView === 'cabinet') {
+      this.studioCamPreset = null;
       const { target } = this.getDesiredCabinetPose();
       this.cabinetControls.target.copy(target);
       this.cabinet.camera.position.copy(this.cabinet.crtWorldCenter).setZ(0.45);
@@ -1139,6 +1161,72 @@ export class IRobotEngine {
 
   public async hotSwapCabinetSheet(slot: 1 | 2 | 3, file: File): Promise<void> {
     await this.cabinet.hotSwapSheet(slot, file);
+  }
+
+  /* ==================== Translucent Studio Controls ==================== */
+
+  public setStudioCam(preset: StudioCamPreset): void {
+    if (this.cameraView === 'fullscreen') {
+      this.cameraView = 'cabinet';
+      this.cabinetDiveTarget = 0;
+      this.syncOrbitControls();
+      this.syncBodyAttributes();
+    }
+    this.studioOrbit = false;
+    this.cabinetControls.autoRotate = false;
+    this.studioCamPreset = preset;
+    this.cabinetTransitioning = true;
+    if (this.isSoftwareGl) {
+      const { cam, target } = this.getDesiredCabinetPose();
+      this.cabinet.camera.position.copy(cam);
+      this.cabinetControls.target.copy(target);
+      this.cabinetControls.update();
+      this.cabinetTransitioning = false;
+    }
+    this.audio.tileFlip(1);
+    this.emitHud();
+  }
+
+  public cycleStudioArt(): StudioCabinetState {
+    const state = this.cabinet.cycleArtMode();
+    this.audio.tileFlip(2);
+    return state;
+  }
+
+  public cycleStudioFrost(): StudioCabinetState {
+    const state = this.cabinet.cycleFrostMode();
+    this.audio.tileFlip(2);
+    return state;
+  }
+
+  public toggleStudioExplode(): boolean {
+    const exploded = this.cabinet.toggleExplode();
+    this.audio.tileFlip(exploded ? 3 : 1);
+    return exploded;
+  }
+
+  public toggleStudioDark(): boolean {
+    const dark = this.cabinet.toggleDarkStudio();
+    this.audio.tileFlip(dark ? 4 : 1);
+    return dark;
+  }
+
+  public setStudioOrbit(enabled: boolean): void {
+    this.studioOrbit = enabled;
+    if (enabled) {
+      this.studioCamPreset = null;
+      this.cabinetTransitioning = false;
+    }
+    this.cabinetControls.autoRotate = enabled;
+    this.cabinetControls.autoRotateSpeed = 0.55;
+  }
+
+  public getStudioState(): StudioState {
+    return {
+      ...this.cabinet.getState(),
+      orbit: this.studioOrbit,
+      camPreset: this.studioCamPreset,
+    };
   }
 
   private syncOrbitControls(): void {
@@ -2373,6 +2461,7 @@ export class IRobotEngine {
         this.camera.updateProjectionMatrix();
       }
       if (this.era === 'aaa' && this.composer && this.renderPass && this.cinematicPass) {
+        if (this.bloomPass) this.bloomPass.enabled = true;
         this.renderPass.scene = this.scene;
         this.renderPass.camera = this.camera;
         this.aberrationPulse = Math.max(0, this.aberrationPulse - dt * 0.04);
@@ -2385,7 +2474,7 @@ export class IRobotEngine {
       // 1. Render live I, Robot game scene into CRT WebGLRenderTarget matching physical CRT aspect
       const activeTarget = this.era === 'classic' ? this.crtTargetClassic : this.crtTargetAaa;
       this.cabinet.setCrtTexture(activeTarget.texture);
-      this.camera.aspect = CRT_ASPECT;
+      this.camera.aspect = STUDIO_CRT_ASPECT;
       this.camera.updateProjectionMatrix();
       this.renderer.setRenderTarget(activeTarget);
       this.renderer.render(this.scene, this.camera);
@@ -2411,7 +2500,7 @@ export class IRobotEngine {
       if (this.cameraView === 'fullscreen') {
         const t = this.cabinetDive;
         const ease = t * t * (3 - 2 * t);
-        _targetCam.set(0, 1.274, 0.36);
+        _targetCam.set(0, 1.412, 0.485);
         this.cabinet.camera.position.lerp(_targetCam, 0.28 + ease * 0.52);
         this.cabinet.camera.lookAt(this.cabinet.crtWorldCenter);
       } else if (this.cabinetDive > 0.01) {
@@ -2435,12 +2524,14 @@ export class IRobotEngine {
         this.cabinetControls.update();
       }
 
-      // 4. Render Arcade Cabinet scene (with Bloom on GPU, direct on software WebGL)
+      // 4. Render Arcade Cabinet scene (post-processed without bloom on GPU, direct on software WebGL)
       if (!this.isSoftwareGl && this.composer && this.renderPass && this.cinematicPass) {
+        if (this.bloomPass) this.bloomPass.enabled = false;
         this.renderPass.scene = this.cabinet.scene;
         this.renderPass.camera = this.cabinet.camera;
         this.cinematicPass.uniforms.uAberration.value = 0.00055;
         this.composer.render();
+        if (this.bloomPass) this.bloomPass.enabled = true;
       } else {
         this.renderer.render(this.cabinet.scene, this.cabinet.camera);
       }

@@ -52,13 +52,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     <div className="fixed inset-0 z-30 flex flex-col justify-between px-4 sm:px-6 py-4 sm:py-5 pointer-events-none">
       {/* Top Bar: Borderless Wordmark Left + Minimal Circular Utility Icons Right */}
       <div className="w-full flex items-center justify-between">
-        <div className="flex items-center gap-2.5 pointer-events-auto">
+        <div
+          className="flex items-center gap-2.5 pointer-events-auto rounded-full px-3 py-1.5"
+          style={{
+            background: 'rgba(18, 21, 28, 0.72)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
           <BrandMark />
           <span className="text-[13px] font-semibold tracking-tight text-white/95 leading-none">
             i, robot
           </span>
           <span
-            className="hidden sm:inline text-[11px] font-mono-num text-white/40 pl-1"
+            className="hidden sm:inline text-[11px] font-mono-num text-white/55 pl-1"
             aria-label={`Best score ${bestScore}`}
           >
             {String(bestScore).padStart(6, '0')}

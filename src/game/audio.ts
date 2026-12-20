@@ -128,6 +128,44 @@ export class DualAudioEngine {
     src.start(now);
   }
 
+  /**
+   * Soft, low-passed note with a smooth attack/release envelope, so cues swell in
+   * gently instead of clicking or cutting through the mix.
+   */
+  private softNote(
+    freq: number,
+    dur: number,
+    type: OscillatorType = 'sine',
+    vol = 0.05,
+    delay = 0,
+    attack = 0.07,
+    filterFreq = 1100,
+    slideTo: number | null = null,
+  ): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const attackEnd = now + Math.min(attack, dur * 0.4);
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+    }
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.max(80, filterFreq), now);
+    filter.Q.value = 0.5;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0001, vol), attackEnd);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  }
+
   public tileFlip(comboCount?: number): void {
     if (this.muted) return;
     this.init();
@@ -176,14 +214,25 @@ export class DualAudioEngine {
     }
   }
 
+  /**
+   * "Eye is watching" cue: a calm, low-mid two-note watch motif (G4 -> E4) over a
+   * soft filtered hum swell. Deliberately quiet and smooth compared with the
+   * fire/hit/explosion SFX, with no sawtooth/square bite.
+   */
   public eyeWarn(): void {
     if (this.muted) return;
     this.init();
     if (this.era === 'classic') {
-      this.tone(150, 0.26, 'sawtooth', 0.08, 120);
+      // Mellow triangle version of the same descending motif, low-passed.
+      this.softNote(392, 0.34, 'triangle', 0.042, 0, 0.06, 1000);
+      this.softNote(329.63, 0.48, 'triangle', 0.038, 0.17, 0.075, 900);
     } else {
-      this.tone(78, 0.55, 'sawtooth', 0.1, 68);
-      this.tone(117, 0.55, 'triangle', 0.065, 104);
+      // Filtered hum swell (98 Hz triangle under a 300 Hz low-pass) anchors the cue.
+      this.softNote(98, 0.74, 'triangle', 0.036, 0, 0.18, 300);
+      // Gentle descending two-note motif: G4 -> E4, sine with a soft sub-octave.
+      this.softNote(392, 0.4, 'sine', 0.05, 0, 0.075, 1200);
+      this.softNote(329.63, 0.54, 'sine', 0.046, 0.17, 0.085, 1050);
+      this.softNote(164.81, 0.5, 'sine', 0.022, 0.17, 0.1, 700);
     }
   }
 
